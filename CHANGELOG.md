@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- TLA+ extractor for the guard subsystems (`tools/tla_extract.py`, port of
+  fuzzer's): enforce gate, git-hook recursion guard, cache, baseline store
 - SARIF support row to competitor comparison table in README
 
 ## [v0.1.11] - 2026-05-29

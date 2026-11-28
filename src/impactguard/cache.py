@@ -41,6 +41,8 @@ from copy import deepcopy
 from threading import Lock
 from typing import Any, TypedDict
 
+from . import _tla
+
 logger = logging.getLogger(__name__)
 
 _DEFAULT_CACHE_DIR = pathlib.Path.home() / ".cache" / "impactguard"
@@ -291,6 +293,31 @@ def _unwrap_value(raw: str) -> Any:
     return wrapped["v"]
 
 
+# TLA+ model (tools/tla_extract.py cache): one abstract key across the memory
+# tier, the bloom filter and the table; ttl entries expire between calls.
+@_tla.machine(
+    state={"_mem": _tla.Kind.MEMO, "_bloom": _tla.Kind.BLOOM, "con": _tla.Kind.DB},
+    init=_tla.Init.ASSUMED,
+    consts={"SENTINEL": "SENTINEL"},
+    sql={
+        "SELECT value, expires_at FROM cache WHERE key": _tla.Op.DB_GET,
+        "DELETE FROM cache": _tla.Op.DB_CLEAR,
+    },
+    model={
+        "self._persist_entry": _tla.Op.DB_PUT,
+        "self._delete_key": _tla.Op.DB_DEL,
+        "self._decode_or_evict": _tla.Op.DB_DECODE,
+        "self._delete_expired": _tla.Op.DB_EXPIRE,
+        "self._prune_if_needed": _tla.Op.DB_PRUNE,
+        "self._init_bloom": _tla.Op.BLOOM_SYNC,
+    },
+    ignore=(
+        "self.canonicalize_key",
+        "self.con.commit",
+        "_record_cache_",
+        "logger.",
+    ),
+)
 class Cache:
     def __init__(
         self,
@@ -420,6 +447,7 @@ class Cache:
             return SENTINEL
         return value
 
+    @_tla.entry()
     def get(self, key: str) -> Any:
         canonical_key = self.canonicalize_key(key)
         mem_value = self._mem_lookup(canonical_key)
@@ -454,6 +482,7 @@ class Cache:
         _record_cache_miss(canonical_key)
         return None
 
+    @_tla.entry()
     def get_or_sentinel(self, key: str) -> Any:
         canonical_key = self.canonicalize_key(key)
         mem_value = self._mem_lookup(canonical_key)
@@ -510,6 +539,7 @@ class Cache:
         if existing is None:
             self._entry_count += 1
 
+    @_tla.entry(raises=("ValueError",), params={"ttl_seconds": (None, 60, 0)})
     def set(self, key: str, value: Any, *, ttl_seconds: int | None = None) -> None:
         if ttl_seconds is not None and ttl_seconds <= 0:
             raise ValueError("ttl_seconds must be positive (greater than zero)")
@@ -545,6 +575,7 @@ class Cache:
                 pass
             return SENTINEL
 
+    @_tla.entry()
     def clear(self) -> None:
         self.con.execute("DELETE FROM cache")
         self.con.commit()

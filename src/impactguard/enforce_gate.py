@@ -2,9 +2,29 @@ import json
 import sys
 from typing import Any
 
+from . import _tla
 from ._logging import get_logger
 
 _log = get_logger(__name__)
+
+# TLA+ model (tools/tla_extract.py gate): the exit code follows the HIGH /
+# UNKNOWN items the gate saw, whatever the report holds.
+__tla_machine__ = _tla.spec(
+    model={
+        "run": _tla.Op.REPORT,
+        "cfg_get": _tla.Op.FLAG,
+        "open": _tla.Op.OPEN,
+        "json.load": _tla.Op.LOAD_ITEMS,
+    },
+    ignore=("print", "_log.", "_print_unknown_warning"),
+    invariants={
+        "GateSound": 'ret != 0 or ("HIGH" not in labels'
+        ' and not (block_unknown and "UNKNOWN" in labels))',
+        "GateComplete": 'ret != 1 or "HIGH" in labels'
+        ' or (block_unknown and "UNKNOWN" in labels)',
+    },
+)
+_BLOCK_UNKNOWN_VALUES = (None, True, False)
 
 
 def _print_risk_item(item: dict[str, Any]) -> tuple[bool, bool]:
@@ -52,6 +72,12 @@ def _evaluate_blocking(
     return False, 0
 
 
+# risk_gate.run raises OSError for an unreadable diff; the CLI reports it.
+@_tla.entry(
+    raises=("OSError",),
+    params={"block_unknown": _BLOCK_UNKNOWN_VALUES},
+    observe=("block_unknown",),
+)
 def enforce(
     diff_path: str,
     runtime_path: str,
@@ -146,6 +172,9 @@ def _print_risk_item_brief(item: dict[str, Any], block_unknown: bool) -> tuple[b
     return False, False
 
 
+@_tla.entry(
+    params={"block_unknown": _BLOCK_UNKNOWN_VALUES}, observe=("block_unknown",)
+)
 def enforce_report(report_path: str, block_unknown: bool | None = None) -> int:
     """Backward-compatible: enforce from pre-generated report JSON.
 
