@@ -64,6 +64,7 @@ from dataclasses import replace as _replace
 from enum import Enum
 from pathlib import Path
 from types import ModuleType, UnionType
+from typing import TypeVar
 
 # Runnable from a checkout without `pip install -e`: src/ for impactguard, root for tests.
 _ROOT = Path(__file__).resolve().parent.parent
@@ -307,7 +308,10 @@ class CheckResult:
     states: int
 
 
-def _as[N](obj: object, cls: type[N] | UnionType) -> N:
+_N = TypeVar("_N")
+
+
+def _as(obj: object, cls: type[_N] | UnionType) -> _N:  # noqa: UP047 - CI runs 3.11
     """*obj* narrowed to *cls*; a mismatch is an extractor bug (kept under -O)."""
     if not isinstance(obj, cls):
         raise ExtractError(f"internal: expected {cls}, got {type(obj).__name__}")
@@ -2351,7 +2355,7 @@ class Emitter:
                 *reruns,
                 f"Init == {init}",
                 *actions,
-                f"Next == {' \\/ '.join(names)}",
+                "Next == " + " \\/ ".join(names),
                 *invariants,
                 "====",
             ]
