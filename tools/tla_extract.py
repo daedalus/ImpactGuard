@@ -63,7 +63,7 @@ from dataclasses import dataclass, field
 from dataclasses import replace as _replace
 from enum import Enum
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, UnionType
 
 # Runnable from a checkout without `pip install -e`: src/ for impactguard, root for tests.
 _ROOT = Path(__file__).resolve().parent.parent
@@ -307,6 +307,13 @@ class CheckResult:
     states: int
 
 
+def _as[N](obj: object, cls: type[N] | UnionType) -> N:
+    """*obj* narrowed to *cls*; a mismatch is an extractor bug (kept under -O)."""
+    if not isinstance(obj, cls):
+        raise ExtractError(f"internal: expected {cls}, got {type(obj).__name__}")
+    return obj
+
+
 def _handlers_match(classes: tuple[type[BaseException], ...]) -> set[str]:
     """Modeled exception names an ``except classes`` clause catches."""
     return {n for n, c in _EXC_CLASSES.items() if issubclass(c, classes)}
@@ -445,7 +452,7 @@ class Compiler:
         self.spec = spec
         self.is_class = isinstance(target, type)
         module = sys.modules[target.__module__] if self.is_class else target
-        assert isinstance(module, ModuleType)
+        module = _as(module, ModuleType)
         self.module = module
         self.file = inspect.getsourcefile(target) or "?"
         self._line0, self._methods = _functions_of(target)
@@ -586,7 +593,7 @@ class Compiler:
         return handler(node, w, env, k)
 
     def _s_expr(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.Expr)
+        node = _as(node, ast.Expr)
         if isinstance(node.value, ast.Constant):
             return k.nxt(w, env)  # docstring
         return self.expr(
@@ -598,23 +605,23 @@ class Compiler:
         return lambda w2, e: k.exc(w2, e, env)
 
     def _s_import(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.Import | ast.ImportFrom)
+        node = _as(node, ast.Import | ast.ImportFrom)
         return k.nxt(w, {**env, **dict.fromkeys(_import_names(node), EXTERN)})
 
     def _s_assign(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.Assign)
+        node = _as(node, ast.Assign)
         if len(node.targets) != 1:
             raise self.fail(node, "chained assignment")
         return self._assign(node.targets[0], node.value, w, env, k)
 
     def _s_annassign(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.AnnAssign)
+        node = _as(node, ast.AnnAssign)
         if node.value is None:
             return k.nxt(w, env)
         return self._assign(node.target, node.value, w, env, k)
 
     def _s_augassign(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.AugAssign)
+        node = _as(node, ast.AugAssign)
         if self._modeled_field(node.target):
             raise self.fail(node, "augmented assignment to a modeled field")
         self._assert_pure(node.value, env)
@@ -750,7 +757,7 @@ class Compiler:
         return k.nxt(w, {**env, name: new})
 
     def _s_delete(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.Delete)
+        node = _as(node, ast.Delete)
         if len(node.targets) != 1:
             raise self.fail(node, "multi-target del")
         target = node.targets[0]
@@ -791,7 +798,7 @@ class Compiler:
         return k.nxt(w, {**env, name: new})
 
     def _s_return(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.Return)
+        node = _as(node, ast.Return)
         if node.value is None:
             return self._record(w, env, lambda w2: k.ret(w2, NONE_VAL))
         return self.expr(
@@ -819,7 +826,7 @@ class Compiler:
         return f"\\E {', '.join(binders)} \\in BOOLEAN :\n{text}" if binders else text
 
     def _s_raise(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.Raise)
+        node = _as(node, ast.Raise)
         exc = node.exc
         if exc is None:
             cur = env.get(_EXC)
@@ -833,7 +840,7 @@ class Compiler:
         return k.exc(w, f'"{cls.__name__}"', env)
 
     def _s_if(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.If)
+        node = _as(node, ast.If)
         join = _Join(self, k.nxt)
         inner = _replace(k, nxt=join.stub)
         then = _Join(self, lambda w2, e2: self.stmts(node.body, w2, e2, inner))
@@ -849,7 +856,7 @@ class Compiler:
         return join.wrap(then.wrap(other.wrap(text)))
 
     def _s_with(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.With)
+        node = _as(node, ast.With)
         if len(node.items) != 1:
             raise self.fail(node, "only single-item `with` is supported")
         item = node.items[0].context_expr
@@ -872,7 +879,7 @@ class Compiler:
             raise self.fail(
                 node, "`with` supports model=, ignore=, ExitStack and suppress contexts"
             )
-        assert isinstance(item, ast.Call)
+        item = _as(item, ast.Call)
         caught = set().union(*(_handlers_match(self.exc_classes(a)) for a in item.args))
         join = _Join(self, k.nxt)
 
@@ -892,7 +899,7 @@ class Compiler:
     def _s_for(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
         """Over a risk report: each of its items. Otherwise the loop must
         have no modeled effect, and is skipped with its locals havoc."""
-        assert isinstance(node, ast.For)
+        node = _as(node, ast.For)
         if node.orelse:
             raise self.fail(node, "for/else is unsupported")
         it = env.get(node.iter.id) if isinstance(node.iter, ast.Name) else None
@@ -935,7 +942,7 @@ class Compiler:
     def _s_while(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
         """Unroll _LOOP_UNROLL iterations. Past the bound, a condition over unmodeled
         values only is taken as false; a modeled one raises "LoopBound"."""
-        assert isinstance(node, ast.While)
+        node = _as(node, ast.While)
         if node.orelse:
             raise self.fail(node, "while/else is unsupported")
         timed = self._is_havoc(node.test, env)
@@ -1008,7 +1015,7 @@ class Compiler:
         return lambda w2, e, e2: holder.stub(w2, e2, Val(e, VKind.STR))
 
     def _s_try(self, node: ast.stmt, w: str, env: Env, k: Cont) -> str:
-        assert isinstance(node, ast.Try)
+        node = _as(node, ast.Try)
         kf, wraps = self._finally_cont(node, env, k) if node.finalbody else (k, [])
 
         def build() -> str:
@@ -1687,7 +1694,7 @@ class Compiler:
         self, node: ast.Call, w: str, env: Env, kv: ValK, kx: RaiseK
     ) -> str:
         root, attrs = self._chain(node.func)
-        assert isinstance(root, ast.Name)
+        root = _as(root, ast.Name)
         if root.id == "self":
             recv: ast.expr = ast.Attribute(value=root, attr=attrs[0], ctx=ast.Load())
             path = ".".join(attrs[1:])
