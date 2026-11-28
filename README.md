@@ -784,6 +784,29 @@ The table below compares ImpactGuard against the tools most commonly used for Py
 
 ---
 
+## Formal Models (`tools/tla_extract.py`)
+
+The guard subsystems carry `_tla` markers (`src/impactguard/_tla.py`) that
+`tools/tla_extract.py` compiles to a TLA+ module over the hand-written
+outcome model `tools/tla/Guards.tla` (env, files, JSON, risk items, child
+processes, sqlite). TLC then checks each invariant:
+
+| Machine | Source | Invariants |
+|---|---|---|
+| `gate` | `enforce_gate.py` | `GateSound`, `GateComplete`: exit code follows the report's HIGH/UNKNOWN items |
+| `hooks` | `__main__.py` | `EnvRestored`, `NoReentry`: `SKIP_SIGNATURE_HOOK` stops re-runs and is restored |
+| `cache` | `cache.py` `Cache` | `NoStaleHit`: an expired entry is never returned |
+| `baseline` | `baseline.py` | `NoUnsafeWrite`, `NoTornWrite`, `NoTagLoss` |
+
+Every machine also checks `NoUncaught`, `RecursionBound` and `LoopBound`.
+
+```bash
+tools/vendor_tla.sh                          # TLC into ~/.cache/impactguard/tla/
+python tools/tla_extract.py baseline --check
+```
+
+---
+
 ## Robustness Evaluator (`tools/robustness_evaluator.py`)
 
 The **Robustness Evaluator** computes a composite project-level **Robustness Score (R)** from test-suite metrics, placing extra emphasis on adversarial test performance. It also reports an **Adversarial Fragility Index (F)** that isolates how much adversarial inputs specifically degrade the system.

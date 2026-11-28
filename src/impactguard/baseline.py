@@ -18,12 +18,46 @@ import os
 from pathlib import Path
 from typing import Any
 
+from . import _tla
 from ._logging import get_logger
 
 _log = get_logger(__name__)
 
 DEFAULT_BASELINE_PATH = ".impactguard_baseline.json"
 DEFAULT_HISTORY_PATH = ".impactguard_history.json"
+
+# TLA+ model (tools/tla_extract.py baseline): paths are abstract file ids,
+# "system" being a system directory.
+_BASELINE = "baseline"
+_HISTORY = "history"
+_SYSTEM = "system"
+__tla_machine__ = _tla.spec(
+    env={
+        "IMPACTGUARD_BASELINE": (_BASELINE, _SYSTEM),
+        "IMPACTGUARD_HISTORY": (_HISTORY, _SYSTEM),
+    },
+    files=(_BASELINE, _HISTORY),
+    tags=("t1",),
+    consts={"DEFAULT_BASELINE_PATH": _BASELINE, "DEFAULT_HISTORY_PATH": _HISTORY},
+    model={
+        "_is_safe_baseline_path": _tla.Op.SAFE_PATH,
+        "Path": _tla.Op.PATH,
+        "open": _tla.Op.OPEN,
+        "json.dump": _tla.Op.DUMP,
+        "json.dumps": _tla.Op.DUMPS,
+        "json.load": _tla.Op.LOAD,
+        "json.loads": _tla.Op.PARSE,
+    },
+    ignore=("extract", "_log."),
+    invariants={
+        # Only a delete may drop a tag the history held.
+        "NoTagLoss": 'last == "delete_tagged_baseline"'
+        ' or tags0("history") <= tags("history")',
+    },
+)
+_PATHS = (None, _BASELINE, _SYSTEM)
+_HISTORY_PATHS = (None, _HISTORY, _SYSTEM)
+_TAGS = ("t2", "")
 
 
 def _resolve_path(path: str | None) -> str:
@@ -72,6 +106,7 @@ def _is_safe_baseline_path(path: str) -> bool:
     return True
 
 
+@_tla.entry(raises=("ValueError", "OSError"), params={"path": _PATHS})
 def save_baseline(
     files: list[str],
     path: str | None = None,
@@ -115,6 +150,7 @@ def save_baseline(
     return resolved_path
 
 
+@_tla.entry(raises=("ValueError", "OSError"), params={"path": _PATHS})
 def load_baseline(path: str | None = None) -> dict[str, Any]:
     """Load a previously saved baseline.
 
@@ -196,6 +232,7 @@ def compare_with_baseline(
     }
 
 
+@_tla.entry(params={"path": _PATHS})
 def baseline_exists(path: str | None = None) -> bool:
     """Return *True* if a baseline file exists at *path* (or the default)."""
     return Path(_resolve_path(path)).is_file()
@@ -204,6 +241,10 @@ def baseline_exists(path: str | None = None) -> bool:
 # ── Multi-baseline / Release history ─────────────────────────────────────────
 
 
+@_tla.entry(
+    raises=("ValueError", "OSError"),
+    params={"tag": _TAGS, "history_path": _HISTORY_PATHS},
+)
 def save_tagged_baseline(
     tag: str,
     files: list[str],
@@ -246,6 +287,10 @@ def save_tagged_baseline(
     return str(Path(effective_path).resolve())
 
 
+@_tla.entry(
+    raises=("OSError", "KeyError"),
+    params={"tag": _TAGS, "history_path": _HISTORY_PATHS},
+)
 def load_tagged_baseline(
     tag: str,
     history_path: str | None = None,
@@ -277,6 +322,7 @@ def load_tagged_baseline(
     return history[tag]  # type: ignore[no-any-return]
 
 
+@_tla.entry(params={"history_path": _HISTORY_PATHS})
 def list_baselines(history_path: str | None = None) -> list[dict[str, Any]]:
     """List all tagged snapshots stored in the history file.
 
@@ -345,6 +391,7 @@ def compare_with_tagged_baseline(
     }
 
 
+@_tla.entry(raises=("OSError",), params={"tag": _TAGS, "history_path": _HISTORY_PATHS})
 def delete_tagged_baseline(
     tag: str,
     history_path: str | None = None,

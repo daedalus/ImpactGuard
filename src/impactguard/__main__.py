@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from . import _tla
 from ._logging import get_logger
 
 _log = get_logger(__name__)
@@ -2871,6 +2872,22 @@ def _print_pipeline_summary(result: dict) -> None:
         print(f"Blocked: {str(gate.get('blocked', False)).lower()}")
 
 
+# TLA+ model (tools/tla_extract.py hooks): SKIP_SIGNATURE_HOOK stops a hook
+# re-run by the git it spawns, and every exit restores the caller's value.
+__tla_machine__ = _tla.spec(
+    env={"SKIP_SIGNATURE_HOOK": ("", "1")},
+    model={
+        "subprocess.run": _tla.Op.CHILD,
+        "_extract_staged_files": _tla.Op.CHILD,
+        "run_pipeline": _tla.Op.MAY_FAIL,
+        "open": _tla.Op.OPEN,
+    },
+    ignore=("_print_pipeline_summary", "os.path.", "tempfile."),
+)
+
+
+# pre-commit reports a hook's traceback as a failed check.
+@_tla.entry(raises=("Exception",), reentrant=True)
 def check_staged() -> int:
     """Pre-commit hook: run full pipeline on staged changes.
 
@@ -2925,6 +2942,7 @@ def check_staged() -> int:
             os.environ["SKIP_SIGNATURE_HOOK"] = saved
 
 
+@_tla.entry(reentrant=True)
 def post_commit_hook() -> int:
     """Post-commit hook: silently extract signatures from tracked .py files."""
     import os
