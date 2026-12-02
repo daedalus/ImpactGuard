@@ -133,9 +133,22 @@ def flush(path: str | None = None) -> None:
     _merge_and_write(data, path, dir_name)
 
 
+def _flush_if_needed() -> None:
+    """Flush at exit only when this process recorded samples.
+
+    Registering a bare :func:`flush` at import time would create empty
+    ``.runtime_calls.json`` and lock files in the current directory even
+    when tracing was never enabled.
+    """
+    with _lock:
+        has_samples = bool(COUNTS)
+    if has_samples:
+        flush()
+
+
 import atexit as _atexit
 
-_atexit.register(flush)
+_atexit.register(_flush_if_needed)
 
 # Best-effort SIGTERM handler — sets a flag drained on the next sampled call.
 # Chains with any existing handler so the app's own handler is not replaced.

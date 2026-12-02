@@ -1,12 +1,63 @@
 """Tests for trace_calls_prod module."""
 
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 from impactguard.trace_calls_prod import (
     flush,
     install_tracer,
     should_sample,
 )
+
+_SRC_ROOT = Path(__file__).resolve().parents[1] / "src"
+
+
+def _run_isolated(code: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+    """Run *code* in a subprocess with the local source tree importable."""
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(_SRC_ROOT) + os.pathsep + env.get("PYTHONPATH", "")
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_regression_import_does_not_create_runtime_artifacts(tmp_path):
+    """Importing impactguard must not write tracing files to the CWD."""
+    result = _run_isolated("import impactguard.trace_calls_prod", tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert not (tmp_path / ".runtime_calls.json").exists()
+    assert not (tmp_path / ".runtime_calls.json.lock").exists()
+
+
+def test_regression_atexit_flushes_recorded_samples(tmp_path):
+    """Samples recorded during the process are still flushed at exit."""
+    code = (
+        "import impactguard.trace_calls_prod as t\n"
+        "t.should_sample = lambda: True\n"
+        "@t.trace\n"
+        "def _probe():\n"
+        "    return 1\n"
+        "_probe()\n"
+    )
+    result = _run_isolated(code, tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    output = tmp_path / ".runtime_calls.json"
+    assert output.exists()
+    data = json.loads(output.read_text())
+    assert any("_probe" in name for name in data)
 
 
 def test_should_sample():
