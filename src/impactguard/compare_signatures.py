@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import sys
 from typing import Any
@@ -443,6 +444,60 @@ def _filter_effective_public(
     return {k: v for k, v in signatures.items() if _is_effectively_public(k, v)}
 
 
+def _split_fqname(fqname: str) -> tuple[str, str]:
+    """Split ``path:qualname`` into ``(path, qualname)``."""
+    path, _, qualname = fqname.rpartition(":")
+    return path, qualname
+
+
+def _move_candidates(
+    old_sigs: dict[str, dict[str, Any]],
+    new_sigs: dict[str, dict[str, Any]],
+) -> dict[str, list[str]]:
+    """Map each removed fqname to added fqnames with the same qualname.
+
+    A candidate must sit in the same directory but a different file.
+    """
+    added: dict[tuple[str, str], list[str]] = {}
+    for fqname in new_sigs:
+        if fqname in old_sigs:
+            continue
+        path, qualname = _split_fqname(fqname)
+        added.setdefault((os.path.dirname(path), qualname), []).append(fqname)
+
+    result: dict[str, list[str]] = {}
+    for fqname in old_sigs:
+        if fqname in new_sigs:
+            continue
+        path, qualname = _split_fqname(fqname)
+        found = added.get((os.path.dirname(path), qualname), [])
+        found = [c for c in found if _split_fqname(c)[0] != path]
+        if found:
+            result[fqname] = found
+    return result
+
+
+def _pair_moved_symbols(
+    old_sigs: dict[str, dict[str, Any]],
+    new_sigs: dict[str, dict[str, Any]],
+) -> list[tuple[str, str]]:
+    """Return unambiguous ``(old_fqname, new_fqname)`` move pairs.
+
+    A removal that is re-added elsewhere is a move, not a removal.  Pairs
+    are kept only when both sides match exactly one counterpart.
+    """
+    candidates = _move_candidates(old_sigs, new_sigs)
+    claims: dict[str, int] = {}
+    for found in candidates.values():
+        for new_fq in found:
+            claims[new_fq] = claims.get(new_fq, 0) + 1
+    return [
+        (old_fq, found[0])
+        for old_fq, found in candidates.items()
+        if len(found) == 1 and claims[found[0]] == 1
+    ]
+
+
 def _collect_added_removed_changes(
     old_sigs: dict[str, dict[str, Any]],
     new_sigs: dict[str, dict[str, Any]],
@@ -771,6 +826,11 @@ def compare(  # noqa: MC0001
             suppressed.append(k)
             return True
         return False
+
+    for old_fq, new_fq in _pair_moved_symbols(old_sigs, new_sigs):
+        nonbreaking.append(f"MOVED: {old_fq} -> {new_fq}")
+        # Compare the moved symbol under its new name; drop both originals.
+        old_sigs[new_fq] = old_sigs.pop(old_fq)
 
     _collect_added_removed_changes(
         old_sigs, new_sigs, _suppressed, breaking, nonbreaking

@@ -247,3 +247,48 @@ def test_compare_optional_added():
     finally:
         os.unlink(old_path)
         os.unlink(new_path)
+
+
+def _sig(fqname, positional=()):
+    return {
+        "fqname": fqname,
+        "name": fqname.split(":")[-1].split(".")[-1],
+        "positional": [
+            {"name": n, "type": None, "has_default": False} for n in positional
+        ],
+        "kwonly": [],
+        "vararg": False,
+        "kwarg": False,
+    }
+
+
+def test_move_between_modules_not_breaking():
+    old = [_sig("src/pkg/acl.py:foo", ["a"]), _sig("src/pkg/acl.py:C.m", ["self"])]
+    new = [_sig("src/pkg/air.py:foo", ["a"]), _sig("src/pkg/air.py:C.m", ["self"])]
+    result = compare(old, new)
+    assert result["breaking"] == []
+    assert "MOVED: src/pkg/acl.py:foo -> src/pkg/air.py:foo" in result["nonbreaking"]
+
+
+def test_move_to_other_directory_still_breaking():
+    result = compare([_sig("src/a/x.py:foo")], [_sig("src/b/y.py:foo")])
+    assert result["breaking"] == ["REMOVED: src/a/x.py:foo"]
+
+
+def test_move_with_signature_change_still_breaking():
+    result = compare(
+        [_sig("src/pkg/a.py:foo", ["x", "y"])], [_sig("src/pkg/b.py:foo", ["x"])]
+    )
+    assert any("POSITIONAL_REMOVED" in b for b in result["breaking"])
+
+
+def test_move_ambiguous_target_stays_breaking():
+    old = [_sig("src/pkg/a.py:foo")]
+    new = [_sig("src/pkg/b.py:foo"), _sig("src/pkg/c.py:foo")]
+    assert compare(old, new)["breaking"] == ["REMOVED: src/pkg/a.py:foo"]
+
+
+def test_regression_move_split_across_targets_stays_breaking():
+    old = [_sig("src/pkg/a.py:foo"), _sig("src/pkg/b.py:foo")]
+    new = [_sig("src/pkg/c.py:foo")]
+    assert len(compare(old, new)["breaking"]) == 2
