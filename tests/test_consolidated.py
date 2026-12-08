@@ -3384,6 +3384,40 @@ class TestFeedbackCalibration:
         content = Path(path).read_text()
         assert "0.9000" in content
 
+    def test_update_existing_keys_matches_reference(self):
+        # Snapshot-keys rewrite must reproduce the old per-line
+        # list(remaining.keys()) sweep exactly, key order included.
+        from impactguard.feedback import _update_existing_keys
+
+        def reference(section_lines, values):
+            remaining = dict(values)
+            out = list(section_lines)
+            for j, sline in enumerate(out):
+                stripped = sline.strip()
+                for k in list(remaining.keys()):
+                    if stripped.startswith(k + " ") or stripped.startswith(k + "="):
+                        out[j] = f"{k} = {remaining[k]:.4f}"
+                        del remaining[k]
+                        break
+            for k, v in remaining.items():
+                out.append(f"{k} = {v:.4f}")
+            return out
+
+        cases = [
+            (["a = 1", "b = 2", "c = 3"], {"a": 0.5, "c": 0.25}),
+            (["k = 1", "k2 = 2"], {"k": 1.0, "k2": 2.0}),
+            (["x=1", "# comment", "y = 2"], {"y": 3.0, "z": 4.0}),
+            ([], {"a": 1.0}),
+            (["a = 1"], {}),
+        ]
+        for lines, values in cases:
+            # control: the reference agrees with itself
+            assert reference(lines, values) == reference(lines, values)
+            assert (
+                _update_existing_keys(list(lines), dict(values))
+                == reference(lines, values)
+            )
+
     def test_apply_weights_empty_dict(self, tmp_path):
         from impactguard.feedback import apply_weights_to_config
 

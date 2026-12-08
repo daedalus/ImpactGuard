@@ -373,11 +373,13 @@ def _validate_config_section(
     known_keys = (
         set(default_section.keys()) if isinstance(default_section, dict) else set()
     )
+    # invariant across the loop: sort once, not once per unknown key
+    known_keys_str = ", ".join(sorted(known_keys))
     for key_name, value in user_section.items():
         if known_keys and key_name not in known_keys:
             issues.append(
                 f"WARN: Unknown key '[impactguard.{section_name}].{key_name}' — "
-                f"known keys are: {', '.join(sorted(known_keys))}."
+                f"known keys are: {known_keys_str}."
             )
             continue
 

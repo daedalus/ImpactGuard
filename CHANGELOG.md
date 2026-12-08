@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recursive glob per extension (13x on a 1.8k-file tree); regex extractors map
   match offsets to lines via a bisect index instead of rescanning the prefix
   per match
+- Perf: import resolution builds module prefixes incrementally instead of
+  re-joining per depth; config validation sorts known keys once per section;
+  feedback config upserts snapshot the key list once instead of per line
 
 ### Added
 

@@ -134,6 +134,47 @@ class TestResolveImportToFile:
         result = _resolve_import_to_file("nonexistent", known)
         assert result == []
 
+    def test_prefixes_match_join_reference(self):
+        # The incremental prefix build must equal the old
+        # "/".join(parts[:i]) sweep at every depth, including the
+        # degenerate empty-name case.
+        from pathlib import Path
+
+        from impactguard.call_graph import _resolve_import_to_file
+
+        def reference(module_name, known_files):
+            candidates = []
+            parts = module_name.split(".")
+            for i in range(1, len(parts) + 1):
+                prefix = "/".join(parts[:i])
+                for guess in (f"{prefix}.py", f"{prefix}/__init__.py"):
+                    rel = str(Path(guess))
+                    if rel in known_files:
+                        candidates.append(rel)
+            return candidates
+
+        known = {
+            "a.py",
+            "a/b.py",
+            "a/b/c.py",
+            "a/b/c/d/__init__.py",
+            "a/b/c/d/e/f/g/h.py",
+            ".py",
+            "/__init__.py",
+        }
+        for name in (
+            "a",
+            "a.b",
+            "a.b.c",
+            "a.b.c.d",
+            "a.b.c.d.e.f.g.h",
+            "missing.deep.path",
+            "",
+        ):
+            # control: the reference agrees with itself
+            assert reference(name, known) == reference(name, known)
+            assert _resolve_import_to_file(name, known) == reference(name, known)
+
     def test_partial_prefix_matches(self):
         from impactguard.call_graph import _resolve_import_to_file
 

@@ -399,9 +399,12 @@ def _update_existing_keys(
 ) -> list[str]:
     """Update existing keys in *section_lines* from *values*, return updated list."""
     remaining = dict(values)
+    keys = list(remaining)  # snapshot once; consumed keys skipped below
     for j, sline in enumerate(section_lines):
         stripped = sline.strip()
-        for k in list(remaining.keys()):
+        for k in keys:
+            if k not in remaining:
+                continue
             if stripped.startswith(k + " ") or stripped.startswith(k + "="):
                 section_lines[j] = f"{k} = {remaining[k]:.4f}"
                 del remaining[k]

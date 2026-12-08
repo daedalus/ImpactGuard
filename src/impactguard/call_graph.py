@@ -145,9 +145,11 @@ def _resolve_import_to_file(
     packages or deeply nested modules.
     """
     candidates: list[str] = []
-    parts = module_name.split(".")
-    for i in range(1, len(parts) + 1):
-        prefix = "/".join(parts[:i])
+    prefix = ""
+    for part in module_name.split("."):
+        # running prefix: same strings as "/".join(parts[:i]) per depth,
+        # without re-slicing and re-joining the whole prefix each hop
+        prefix = f"{prefix}/{part}" if prefix else part
         guesses = [
             f"{prefix}.py",
             f"{prefix}/__init__.py",
