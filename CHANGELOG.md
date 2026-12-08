@@ -15,7 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per match
 - Perf: import resolution builds module prefixes incrementally instead of
   re-joining per depth; config validation sorts known keys once per section;
-  feedback config upserts snapshot the key list once instead of per line
+  feedback config upserts parse candidate keys per line instead of sweeping
+  every key per line
 
 ### Added
 

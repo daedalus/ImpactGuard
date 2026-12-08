@@ -399,16 +399,25 @@ def _update_existing_keys(
 ) -> list[str]:
     """Update existing keys in *section_lines* from *values*, return updated list."""
     remaining = dict(values)
-    keys = list(remaining)  # snapshot once; consumed keys skipped below
+    # A line matches key k only when k ends right before a " " or "=" char, so
+    # candidates are the prefixes at those boundaries. The winner is the
+    # candidate earliest in *values* order (the old sweep's first-match rule).
+    # Boundaries past the longest key cannot yield a match, so long comment
+    # lines cost one bounded scan instead of a full key sweep.
+    order = {k: i for i, k in enumerate(values)}
+    scan_limit = max((len(k) for k in values), default=0) + 1
     for j, sline in enumerate(section_lines):
         stripped = sline.strip()
-        for k in keys:
-            if k not in remaining:
-                continue
-            if stripped.startswith(k + " ") or stripped.startswith(k + "="):
-                section_lines[j] = f"{k} = {remaining[k]:.4f}"
-                del remaining[k]
-                break
+        best: str | None = None
+        best_idx = len(order)
+        for i in range(min(len(stripped), scan_limit)):
+            if stripped[i] in " =":
+                cand = stripped[:i]
+                if cand in remaining and order[cand] < best_idx:
+                    best, best_idx = cand, order[cand]
+        if best is not None:
+            section_lines[j] = f"{best} = {remaining[best]:.4f}"
+            del remaining[best]
 
     for k, v in remaining.items():
         section_lines.append(f"{k} = {v:.4f}")

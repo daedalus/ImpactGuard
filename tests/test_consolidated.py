@@ -3409,6 +3409,13 @@ class TestFeedbackCalibration:
             (["x=1", "# comment", "y = 2"], {"y": 3.0, "z": 4.0}),
             ([], {"a": 1.0}),
             (["a = 1"], {}),
+            # space-containing keys: insertion order decides the winner
+            (["a b = 5", "a = 1"], {"a b": 1.0, "a": 2.0}),
+            (["a b = 5"], {"a": 2.0, "a b": 1.0}),
+            # falsification: "k" must not match the "k2" line; key is appended
+            (["k2 = 2"], {"k": 1.0}),
+            # empty key matches a line starting with "="
+            (["= orphan"], {"": 5.0}),
         ]
         for lines, values in cases:
             # control: the reference agrees with itself
