@@ -30,6 +30,7 @@ from .lib.shared import (
     has_ignore_comment_fallback,
     iter_preorder,
     log_regex_extraction,
+    make_line_lookup,
     make_parser,
     node_text,
     register_extractor,
@@ -354,6 +355,7 @@ def _extract_with_regex(
         path = Path(f)
         try:
             source = path.read_text(encoding="utf-8", errors="replace")
+            line_of = make_line_lookup(source)
         except OSError:
             continue
 
@@ -374,7 +376,7 @@ def _extract_with_regex(
                 continue
             params_str = m.group("params") or ""
             return_type: str | None = (m.group("return") or "").strip() or None
-            lineno = source.count("\n", 0, m.start()) + 1
+            lineno = line_of(m.start())
             positional, has_vararg = _parse_csharp_params_regex(params_str)
             prefix = source[max(0, m.start() - 100) : m.start() + 50]
             is_async = bool(re.search(r"\basync\b", prefix))
@@ -415,6 +417,7 @@ def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
     """Best-effort C# call-site extraction using regular expressions."""
     try:
         source = path.read_text(encoding="utf-8", errors="replace")
+        line_of = make_line_lookup(source)
     except OSError:
         return []
 
@@ -442,7 +445,7 @@ def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
         arg_count = (
             len([a for a in args_str.split(",") if a.strip()]) if args_str else 0
         )
-        lineno = source.count("\n", 0, m.start()) + 1
+        lineno = line_of(m.start())
         calls.append(
             {
                 "name": name,

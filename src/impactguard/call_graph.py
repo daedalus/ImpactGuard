@@ -893,7 +893,8 @@ class CallGraphDB:
         self, file_paths: list[str], depth: int
     ) -> set[str]:
         result: set[str] = set()
-        frontier = set(file_paths)
+        start_files = set(file_paths)
+        frontier = set(start_files)
         con = self._get_connection()
         for _hop in range(depth):
             if not frontier:
@@ -905,7 +906,7 @@ class CallGraphDB:
                     params,
                 ).fetchall()
                 for (importer,) in rows:
-                    if importer not in result and importer not in file_paths:
+                    if importer not in result and importer not in start_files:
                         seen.add(importer)
             result |= seen
             frontier = seen

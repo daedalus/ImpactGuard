@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Perf: `check --watch` snapshots mtimes with one walk per base instead of a
+  recursive glob per extension (13x on a 1.8k-file tree); regex extractors map
+  match offsets to lines via a bisect index instead of rescanning the prefix
+  per match
+
 ### Added
 
 - TLA+ extractor for the guard subsystems (`tools/tla_extract.py`, port of

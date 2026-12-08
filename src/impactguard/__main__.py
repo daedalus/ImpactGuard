@@ -5,7 +5,9 @@ ImpactGuard CLI - Command-line interface for the ImpactGuard library.
 import argparse
 import json
 import logging
+import os
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -503,6 +505,28 @@ def cmd_trace(args: argparse.Namespace) -> int:
     return 1
 
 
+def _watch_mtimes(bases: Iterable[str], extensions: Iterable[str]) -> dict[str, float]:
+    """{path: mtime} for non-hidden files under *bases* ending with an extension.
+
+    One walk per base (hidden dirs/files pruned, matching glob semantics);
+    the old code ran a recursive glob per extension per base per pattern.
+    """
+    times: dict[str, float] = {}
+    suffixes = tuple(extensions)
+    for base in dict.fromkeys(bases):
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [d for d in dirnames if not d.startswith(".")]
+            for name in filenames:
+                if name.startswith(".") or not name.endswith(suffixes):
+                    continue
+                path = os.path.join(dirpath, name)
+                try:
+                    times[path] = Path(path).stat().st_mtime
+                except OSError:
+                    _log.debug("Failed to stat file for watch mode: %s", path)
+    return times
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     """Run full ImpactGuard pipeline check."""
     from .pipeline import quick_check
@@ -564,7 +588,6 @@ def cmd_check(args: argparse.Namespace) -> int:
         return _run_once()
 
     # ── Watch mode — re-run whenever any supported source file changes ─────
-    import glob as _glob
     import time
 
     from .languages.lib.registry import list_extensions as _list_exts
@@ -572,21 +595,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     print("Watch mode enabled. Press Ctrl-C to stop.")
 
     def _mtimes() -> dict[str, float]:
-        times: dict[str, float] = {}
-        extensions = _list_exts()  # all registered language extensions
-        for ext in extensions:
-            ext_glob = f"*{ext}"
-            for base in (args.old, args.new):
-                for pattern in [
-                    f"{base}/**/{ext_glob}",
-                    f"{base}/{ext_glob}",
-                ]:
-                    for p in _glob.glob(pattern, recursive=True):
-                        try:
-                            times[p] = Path(p).stat().st_mtime
-                        except OSError:
-                            _log.debug("Failed to stat file for watch mode: %s", p)
-        return times
+        return _watch_mtimes((args.old, args.new), _list_exts())
 
     last_times = _mtimes()
     _run_once()

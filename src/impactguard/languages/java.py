@@ -32,6 +32,7 @@ from .lib.shared import (
     has_ignore_comment_fallback,
     log_regex_extraction,
     make_call_dict,
+    make_line_lookup,
     make_parser,
     make_signature_dict,
     node_text,
@@ -342,6 +343,7 @@ def _extract_with_regex(
         path = Path(f)
         try:
             source = path.read_text(encoding="utf-8", errors="replace")
+            line_of = make_line_lookup(source)
         except OSError:
             continue
 
@@ -356,7 +358,7 @@ def _extract_with_regex(
                 continue
             return_type: str | None = m.group("return").strip() or None
             params_str = m.group("params") or ""
-            lineno = source.count("\n", 0, m.start()) + 1
+            lineno = line_of(m.start())
             positional, has_vararg = _parse_java_params_regex(params_str)
             fqname = f"{fq_file}:{name}"
 
@@ -388,6 +390,7 @@ def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
     """Best-effort Java call-site extraction using regular expressions."""
     try:
         source = path.read_text(encoding="utf-8", errors="replace")
+        line_of = make_line_lookup(source)
     except OSError:
         return []
 
@@ -401,7 +404,7 @@ def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
         arg_count = (
             len([a for a in args_str.split(",") if a.strip()]) if args_str else 0
         )
-        lineno = source.count("\n", 0, m.start()) + 1
+        lineno = line_of(m.start())
         calls.append(
             make_call_dict(
                 name=name,

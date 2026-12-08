@@ -8,6 +8,7 @@ import functools
 import logging
 import re
 import warnings
+from bisect import bisect_left
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,21 @@ def has_ignore_comment_fallback(lines: Sequence[str], lineno: int) -> bool:
         if 0 <= idx < len(lines) and _match_ignore_tag(lines[idx]):
             return True
     return False
+
+
+def make_line_lookup(source: str) -> Callable[[int], int]:
+    """Build ``line_of(pos)``: the 1-based line of offset *pos* in *source*.
+
+    One O(len) pass indexes the newline offsets; each lookup is a bisect.
+    Replaces repeated ``source.count("\\n", 0, pos)`` prefix rescans inside
+    regex loops, which cost O(matches x file length).
+    """
+    positions = [i for i, ch in enumerate(source) if ch == "\n"]
+
+    def line_of(pos: int) -> int:
+        return bisect_left(positions, pos) + 1
+
+    return line_of
 
 
 @functools.lru_cache(maxsize=16)
@@ -271,7 +287,10 @@ def log_regex_extraction(
         else:
             _log.info(
                 "Regex fallback [%s] extracted %d/%d signatures from %s",
-                language_name, file_count, estimated or "?", f,
+                language_name,
+                file_count,
+                estimated or "?",
+                f,
             )
 
 

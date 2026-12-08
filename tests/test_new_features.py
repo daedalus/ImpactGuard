@@ -1171,6 +1171,58 @@ def test_cli_check_has_watch_attribute():
     assert exc_info.value.code == 0
 
 
+def _glob_mtimes_reference(bases, extensions):
+    """The pre-rewrite algorithm: glob per extension x base x pattern."""
+    import glob as _glob
+
+    times = {}
+    for ext in extensions:
+        ext_glob = f"*{ext}"
+        for base in bases:
+            for pattern in [f"{base}/**/{ext_glob}", f"{base}/{ext_glob}"]:
+                for p in _glob.glob(pattern, recursive=True):
+                    times[p] = Path(p).stat().st_mtime
+    return times
+
+
+def test_watch_mtimes_matches_glob_reference(tmp_path: Path):
+    """_watch_mtimes (one walk per base) == old glob-per-extension snapshot."""
+    from impactguard.__main__ import _watch_mtimes
+
+    (tmp_path / "top.py").write_text("x = 1\n")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "deep.py").write_text("y = 2\n")
+    (tmp_path / "sub" / "note.txt").write_text("hi\n")
+    (tmp_path / ".hidden").mkdir()
+    (tmp_path / ".hidden" / "secret.py").write_text("z = 3\n")
+    (tmp_path / ".dot.py").write_text("d = 4\n")
+
+    bases = [str(tmp_path), str(tmp_path)]  # duplicate base on purpose
+    extensions = [".py"]
+
+    # control: the reference agrees with itself (broken-oracle guard)
+    expected = _glob_mtimes_reference(bases, extensions)
+    assert expected == _glob_mtimes_reference(bases, extensions)
+
+    got = _watch_mtimes(bases, extensions)
+    assert got == expected
+    # falsification: hidden entries stay out, visible ones are in
+    assert str(tmp_path / "top.py") in got
+    assert str(tmp_path / "sub" / "deep.py") in got
+    assert not any(".hidden" in p or ".dot.py" in p for p in got)
+
+
+def test_watch_mtimes_edge_cases(tmp_path: Path):
+    """File-as-base, missing base and empty extensions snapshot nothing."""
+    from impactguard.__main__ import _watch_mtimes
+
+    f = tmp_path / "a.py"
+    f.write_text("x = 1\n")
+    assert _watch_mtimes([str(f)], [".py"]) == {}
+    assert _watch_mtimes([str(tmp_path)], []) == {}
+    assert _watch_mtimes([str(tmp_path / "missing")], [".py"]) == {}
+
+
 def test_cli_extract_has_new_fields(tmp_path: Path, capsys: pytest.CaptureFixture):
     """extract command output includes return_type, decorators, is_async."""
     from impactguard.__main__ import main

@@ -30,6 +30,7 @@ from .lib.shared import (
     extract_calls_with_tree_sitter,
     has_ignore_comment_fallback,
     log_regex_extraction,
+    make_line_lookup,
     make_parser,
     node_text,
     register_extractor,
@@ -664,6 +665,7 @@ def _extract_with_regex(
         path = Path(f)
         try:
             source = path.read_text(encoding="utf-8", errors="replace")
+            line_of = make_line_lookup(source)
         except OSError:
             continue
 
@@ -684,7 +686,7 @@ def _extract_with_regex(
                 is_async = bool(m.group(is_async_group))
                 params_str = m.group("params") or ""
                 return_type: str | None = (m.group("return") or "").strip() or None
-                lineno = source.count("\n", 0, m.start()) + 1
+                lineno = line_of(m.start())
 
                 # exported detection via simple string check on the line
                 line_text = lines[lineno - 1] if lineno <= len(lines) else ""
@@ -721,6 +723,7 @@ def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
     """Best-effort TypeScript call-site extraction using regular expressions."""
     try:
         source = path.read_text(encoding="utf-8", errors="replace")
+        line_of = make_line_lookup(source)
     except OSError:
         return []
 
@@ -733,7 +736,7 @@ def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
         arg_count = (
             len([a for a in _top_level_split(args_str) if a.strip()]) if args_str else 0
         )
-        lineno = source.count("\n", 0, m.start()) + 1
+        lineno = line_of(m.start())
         calls.append(
             {
                 "name": name,
