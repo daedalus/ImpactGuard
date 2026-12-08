@@ -2,7 +2,7 @@
 
 Every marker only attaches its spec and returns the object, so the runtime
 cost is zero. The extractor reads the spec back, walks the source's AST and
-emits a TLA+ module whose outcomes come from tools/tla/Guards.tla.
+emits a TLA+ module whose outcomes come from formal/tla/Guards.tla.
 
 A class is a machine through ``@machine``; a module of functions through a
 module-level ``__tla_machine__ = spec(...)``:

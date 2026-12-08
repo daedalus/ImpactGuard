@@ -14,7 +14,7 @@ from tests import tla_fixtures as fx  # noqa: E402
 
 _JAR = tla_extract.find_jar()
 needs_tlc = pytest.mark.skipif(
-    _JAR is None, reason="tla2tools.jar missing (tools/vendor_tla.sh)"
+    _JAR is None, reason="tla2tools.jar missing (formal/vendor_tla.sh)"
 )
 
 

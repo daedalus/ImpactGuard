@@ -64,7 +64,7 @@ ImpactGuard is a multi-language API impact analyzer (Python, TypeScript, JS, Jav
 | `src/impactguard/generate_report.py` | Static HTML + markdown report generation |
 | `src/impactguard/__main__.py` | CLI entry point (18+ subcommands) |
 | `tools/fuzz.py`, `tools/fuzzkit/` | Robustness fuzzer CLI and its suites (fixed payloads, seeded mutation, regression mutators) |
-| `tools/tla_extract.py`, `tools/tla/Guards.tla`, `src/impactguard/_tla.py` | TLA+ models of the guard subsystems (gate, hooks, cache, baseline) from `_tla` markers, checked with TLC |
+| `tools/tla_extract.py`, `formal/tla/Guards.tla`, `src/impactguard/_tla.py` | TLA+ models of the guard subsystems (gate, hooks, cache, baseline) from `_tla` markers, checked with TLC |
 
 ---
 
@@ -99,7 +99,7 @@ Run `impactguard --help` for details.
   test. (`tools/fuzz.py` is the CLI; the `tools/fuzzkit/` package holds the
   suites, mutators and regression mutators.)
 
-- **TLA+ models:** `tools/vendor_tla.sh` fetches TLC (needs java), then
+- **TLA+ models:** `formal/vendor_tla.sh` fetches TLC (needs java), then
   `python tools/tla_extract.py <gate|hooks|cache|baseline> --check` compiles
   the subsystem's `_tla`-marked source to TLA+ and checks every invariant,
   printing a counterexample per violation. A change to a marked function

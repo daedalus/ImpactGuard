@@ -788,7 +788,7 @@ The table below compares ImpactGuard against the tools most commonly used for Py
 
 The guard subsystems carry `_tla` markers (`src/impactguard/_tla.py`) that
 `tools/tla_extract.py` compiles to a TLA+ module over the hand-written
-outcome model `tools/tla/Guards.tla` (env, files, JSON, risk items, child
+outcome model `formal/tla/Guards.tla` (env, files, JSON, risk items, child
 processes, sqlite). TLC then checks each invariant:
 
 | Machine | Source | Invariants |
@@ -801,7 +801,7 @@ processes, sqlite). TLC then checks each invariant:
 Every machine also checks `NoUncaught`, `RecursionBound` and `LoopBound`.
 
 ```bash
-tools/vendor_tla.sh                          # TLC into ~/.cache/impactguard/tla/
+formal/vendor_tla.sh                          # TLC into ~/.cache/impactguard/tla/
 python tools/tla_extract.py baseline --check
 ```
 

@@ -11,7 +11,7 @@ Port of fuzzer's tools/tla_extract.py: same pipeline, guard domain.
      ignore, sql, ...)   ▼
     source ──ast──> Compiler (CPS) ──> Emitter ──> <Name>.tla + one .cfg per invariant ──> TLC
                      │                   │                │
-                     │ entries, inlined  │ Init (env,     │ EXTENDS tools/tla/Guards.tla
+                     │ entries, inlined  │ Init (env,     │ EXTENDS formal/tla/Guards.tla
                      │ helpers, nested   │ files, cache), │ (hand-written outcomes: env,
                      │ re-runs           │ Call_<e>_<i>,  │  files, JSON, risk items,
                      ▼                   ▼ N_<e>, Tick    │  child processes, sqlite)
@@ -79,7 +79,7 @@ MACHINES = {
     "baseline": "impactguard.baseline",
 }
 
-_GUARDS = Path(__file__).resolve().parent / "tla" / "Guards.tla"
+_GUARDS = _ROOT / "formal" / "tla" / "Guards.tla"
 _JAR_NAME = "tla2tools.jar"
 _JAR_ENV = "IMPACTGUARD_TLA_JAR"
 _CACHE_ROOT = Path.home() / ".cache" / "impactguard" / "tla"
@@ -2396,7 +2396,7 @@ def extract(target: type | ModuleType) -> Model:
 
 
 def find_jar() -> Path | None:
-    """tla2tools.jar from $IMPACTGUARD_TLA_JAR or ~/.cache/impactguard/tla/ (tools/vendor_tla.sh)."""
+    """tla2tools.jar from $IMPACTGUARD_TLA_JAR or ~/.cache/impactguard/tla/ (formal/vendor_tla.sh)."""
     env = os.environ.get(_JAR_ENV)
     for cand in (Path(env) if env else None, _CACHE_ROOT / _JAR_NAME):
         if cand is not None and cand.is_file() and shutil.which("java"):
