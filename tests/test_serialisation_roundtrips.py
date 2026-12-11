@@ -68,11 +68,13 @@ class TestASTRoundTrips:
         assert isinstance(restored, ast.Module)
 
         orig_names = sorted(
-            n.name for n in ast.walk(tree)
+            n.name
+            for n in ast.walk(tree)
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
         )
         rest_names = sorted(
-            n.name for n in ast.walk(restored)
+            n.name
+            for n in ast.walk(restored)
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
         )
         assert rest_names == orig_names

@@ -176,9 +176,7 @@ def _run_extractor(
 ) -> list[dict[str, Any]]:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        extracted: list[dict[str, Any]] = extractor.extract_signatures(
-            files, **kwargs
-        )
+        extracted: list[dict[str, Any]] = extractor.extract_signatures(files, **kwargs)
     _process_extraction_warnings(caught, files, stats, events)
     return extracted
 
@@ -220,9 +218,7 @@ def _extract_group(
     results: list[dict[str, Any]] = []
     for file in lang_files:
         try:
-            results.extend(
-                _run_extractor(extractor, [file], kwargs, stats, events)
-            )
+            results.extend(_run_extractor(extractor, [file], kwargs, stats, events))
         except _EXTRACTION_ERRORS as exc:
             _record_extraction_failure(extractor, [file], exc, stats, events)
     return results
@@ -885,7 +881,9 @@ def _finalize_analysis_status(
     gate_blocked_by_risk = high_count > 0 or (block_unknown and unknown_count > 0)
     gate_blocked_by_analysis = not policy["passes"]
     gate_blocked_by_runtime = require_runtime and runtime_state != "loaded"
-    any_gate_blocked = gate_blocked_by_risk or gate_blocked_by_analysis or gate_blocked_by_runtime
+    any_gate_blocked = (
+        gate_blocked_by_risk or gate_blocked_by_analysis or gate_blocked_by_runtime
+    )
 
     analysis_status = {
         "status": "partial" if partial_analysis else "complete",
@@ -1009,6 +1007,7 @@ def _resolve_conservative_mode(config: dict[str, Any] | None) -> bool:
     if config and "conservative_mode" in config.get("risk", {}):
         return bool(config["risk"]["conservative_mode"])
     from .config import get as cfg_get
+
     return bool(cfg_get("risk", "conservative_mode", False))
 
 
@@ -1026,9 +1025,7 @@ def _apply_conservative_mode(
     try:
         funcs = load_funcs(new_sigs_path)
         calls = load_calls(calls_path) if calls_path else []
-        uncalled = detect_uncalled_changes(
-            comparison["breaking"], funcs, calls
-        )
+        uncalled = detect_uncalled_changes(comparison["breaking"], funcs, calls)
         if uncalled:
             impact.extend(uncalled)
             result["impact"] = impact
@@ -1213,9 +1210,7 @@ def run_pipeline(
     if conservative is None:
         conservative = _resolve_conservative_mode(config)
     if conservative and comparison.get("breaking"):
-        _apply_conservative_mode(
-            impact, result, comparison, new_sigs_path, calls_path
-        )
+        _apply_conservative_mode(impact, result, comparison, new_sigs_path, calls_path)
 
     # Step 5: Assess risk
     _log.debug("Step 5: Assessing risk")
@@ -1243,8 +1238,11 @@ def run_pipeline(
     # Add file/lineno from signatures to risk items for patch generation
     if suggest_patch or show_patch:
         _attach_patch_source_info(
-            risk, old_sigs_path=old_sigs_path, old_files=old_files,
-            stats=reliability_stats, events=analysis_events,
+            risk,
+            old_sigs_path=old_sigs_path,
+            old_files=old_files,
+            stats=reliability_stats,
+            events=analysis_events,
         )
 
     # Step 6: Generate HTML report
@@ -1255,7 +1253,9 @@ def run_pipeline(
 
     # Step 7: Suggest fixes with confidence
     fixes = _collect_fixes(default_fixes, risk, generate_fixes, enrich_with_fixes)
-    _calibrate_feedback(reliability_stats, analysis_events, skip_write=skip_feedback_calibration)
+    _calibrate_feedback(
+        reliability_stats, analysis_events, skip_write=skip_feedback_calibration
+    )
 
     result["fixes"] = fixes
     if apply_safe_fixes:
@@ -1391,12 +1391,11 @@ def quick_check(
         max_skipped_files=max_skipped_files,
         max_call_extraction_failures=max_call_extraction_failures,
         max_runtime_data_issues=max_runtime_data_issues,
-            block_unknown=block_unknown,
-            require_runtime=require_runtime,
-            use_call_graph=use_call_graph,
-            conservative=conservative,
-        )
-
+        block_unknown=block_unknown,
+        require_runtime=require_runtime,
+        use_call_graph=use_call_graph,
+        conservative=conservative,
+    )
 
 
 def _list_commit_files(
@@ -1407,9 +1406,7 @@ def _list_commit_files(
     """List supported source files from a git ref, optionally filtered."""
     if files:
         return [
-            f
-            for f in files
-            if get_extractor(f) is not None and _validate_git_path(f)
+            f for f in files if get_extractor(f) is not None and _validate_git_path(f)
         ]
 
     try:
@@ -1575,7 +1572,9 @@ def _build_changelog_text(comparison: dict[str, list[str]]) -> str:
     if changed_nonbreaking:
         sections.append("### Changed")
         for item in changed_nonbreaking:
-            sections.append(f"{_format_func_item(item)} - Signature modified (non-breaking)")
+            sections.append(
+                f"{_format_func_item(item)} - Signature modified (non-breaking)"
+            )
         sections.append("")
 
     if removed:
@@ -1768,7 +1767,15 @@ def _classify_diff_line(line: str) -> str:
 
 
 _GIT_QUOTE_ESCAPES = {
-    "a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92,
+    "a": 7,
+    "b": 8,
+    "t": 9,
+    "n": 10,
+    "v": 11,
+    "f": 12,
+    "r": 13,
+    '"': 34,
+    "\\": 92,
 }
 
 
@@ -1877,8 +1884,12 @@ def _parse_unified_diff(diff_text: str) -> dict[str, tuple[str, str]]:
 
     def _handle_binary(line: str) -> None:
         m = re.match(r"Binary files (?:a/)?(.+?) and (?:b/)?(.+?) differ", line)
-        name = (m.group(2) if m and m.group(2) != "/dev/null" else
-                m.group(1) if m else "") or new_name or old_name or ""
+        name = (
+            (m.group(2) if m and m.group(2) != "/dev/null" else m.group(1) if m else "")
+            or new_name
+            or old_name
+            or ""
+        )
         _log.warning(
             "Binary file '%s' in diff — content is not parseable and will be skipped",
             name,
@@ -2030,7 +2041,10 @@ def _extract_diff_files(
     new_files: list[str] = []
 
     for rel_path, (old_src, new_src) in file_contents.items():
-        for src, root, bucket in ((old_src, old_dir, old_files), (new_src, new_dir, new_files)):
+        for src, root, bucket in (
+            (old_src, old_dir, old_files),
+            (new_src, new_dir, new_files),
+        ):
             if not src.strip():
                 continue
             dest = root / rel_path

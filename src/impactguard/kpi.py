@@ -255,22 +255,60 @@ def format_kpi_text(kpis: dict[str, Any]) -> str:
 
     lines.append("")
 
-    lines.append(_format_metric_line("Mean severity (S)", f"{kpis.get('mean_severity', 0.0):.3f}", "(avg breakage probability)"))
-    lines.append(_format_metric_line("Mean risk score (E×C)", f"{kpis.get('mean_risk_score', 0.0):.3f}"))
+    lines.append(
+        _format_metric_line(
+            "Mean severity (S)",
+            f"{kpis.get('mean_severity', 0.0):.3f}",
+            "(avg breakage probability)",
+        )
+    )
+    lines.append(
+        _format_metric_line(
+            "Mean risk score (E×C)", f"{kpis.get('mean_risk_score', 0.0):.3f}"
+        )
+    )
     lines.append(_format_metric_line("HIGH rate", f"{kpis.get('high_rate', 0.0):.1%}"))
-    lines.append(_format_metric_line("Mean exposure (E)", f"{kpis.get('mean_exposure', 0.0):.1%}", "(avg call-trace coverage)"))
-    lines.append(_format_metric_line("Mean confidence (C)", f"{kpis.get('mean_confidence', 0.0):.3f}", "(avg runtime telemetry strength)"))
-    lines.append(_format_metric_line("Confidence coverage", f"{kpis.get('confidence_coverage', 0.0):.1%}", "(fraction with runtime data)"))
+    lines.append(
+        _format_metric_line(
+            "Mean exposure (E)",
+            f"{kpis.get('mean_exposure', 0.0):.1%}",
+            "(avg call-trace coverage)",
+        )
+    )
+    lines.append(
+        _format_metric_line(
+            "Mean confidence (C)",
+            f"{kpis.get('mean_confidence', 0.0):.3f}",
+            "(avg runtime telemetry strength)",
+        )
+    )
+    lines.append(
+        _format_metric_line(
+            "Confidence coverage",
+            f"{kpis.get('confidence_coverage', 0.0):.1%}",
+            "(fraction with runtime data)",
+        )
+    )
 
     par = kpis.get("patch_acceptance_rate")
     par_str = "n/a  (no feedback data)" if par is None else f"{par:.1%}"
     lines.append(_format_metric_line("Patch acceptance rate", par_str))
 
-    lines.append(_format_metric_line("False-positive proxy", f"{kpis.get('false_positive_proxy', 0.0):.1%}", "(HIGH items w/ exposure < 5%)"))
+    lines.append(
+        _format_metric_line(
+            "False-positive proxy",
+            f"{kpis.get('false_positive_proxy', 0.0):.1%}",
+            "(HIGH items w/ exposure < 5%)",
+        )
+    )
 
     tc = kpis.get("transitive_count", 0)
     tr = kpis.get("transitive_rate", 0.0)
-    lines.append(_format_metric_line("Transitive items", f"{tc}  ({tr:.1%} of total — indirect callers)"))
+    lines.append(
+        _format_metric_line(
+            "Transitive items", f"{tc}  ({tr:.1%} of total — indirect callers)"
+        )
+    )
 
     lines.append("────────────────────────────────────────────────────────")
 

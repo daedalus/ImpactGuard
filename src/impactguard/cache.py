@@ -271,6 +271,7 @@ def _wrap_value(value: Any) -> str:
     except (TypeError, ValueError, OverflowError):
         # AST trees: structural JSON encoding (keeps line numbers, no pickle)
         import ast as _ast
+
         if isinstance(value, _ast.Module):
             return json.dumps({"_t": "ast_json", "v": _ast_to_json(value)})
         pickled = pickle.dumps(value)
@@ -287,6 +288,7 @@ def _unwrap_value(raw: str) -> Any:
     if wrapped["_t"] == "ast_dump":
         # Legacy format (unparsed source): line numbers are not preserved.
         import ast as _ast
+
         return _ast.parse(wrapped["v"])
     if wrapped["_t"] == "pickle":
         return pickle.loads(base64.b64decode(wrapped["v"]))

@@ -179,7 +179,9 @@ def _python_units(source: str) -> list:
                 end = getattr(child, "end_lineno", child.lineno)
                 units.append(
                     Unit(
-                        name=f"{container}.{child.name}" if container != "<module>" else child.name,
+                        name=f"{container}.{child.name}"
+                        if container != "<module>"
+                        else child.name,
                         container=container,
                         cc=_cyclomatic_complexity(child),
                         start_line=child.lineno,
@@ -188,7 +190,12 @@ def _python_units(source: str) -> list:
                 )
                 # Nested defs (closures) are their own units too, container'd
                 # under the enclosing function.
-                visit(child, f"{container}.{child.name}" if container != "<module>" else child.name)
+                visit(
+                    child,
+                    f"{container}.{child.name}"
+                    if container != "<module>"
+                    else child.name,
+                )
             elif isinstance(child, ast.ClassDef):
                 visit(child, child.name)
             # Anything else at this level (module-level code, etc.) is not a
@@ -272,7 +279,7 @@ def diff_line_count(added: list, removed: list) -> int:
 
 
 def _tokens(src_lines: list, u) -> set:
-    body = "\n".join(src_lines[max(0, u.start_line - 1): u.end_line])
+    body = "\n".join(src_lines[max(0, u.start_line - 1) : u.end_line])
     return set(_TOKEN.findall(body))
 
 
@@ -284,9 +291,16 @@ def _jaccard(a: set, b: set) -> float:
     return inter / union if union else 0.0
 
 
-def _best_rename(u, before: list, after_names: set, matched: set,
-                  removed_lines: set, before_src: list, after_src: list,
-                  threshold: float):
+def _best_rename(
+    u,
+    before: list,
+    after_names: set,
+    matched: set,
+    removed_lines: set,
+    before_src: list,
+    after_src: list,
+    threshold: float,
+):
     u_tokens = _tokens(after_src, u)
     best, best_j = None, threshold
     for b in before:
@@ -323,7 +337,9 @@ def compute_file_impact(
 
     before_by_container: dict[str, int] = {}
     for u in before_units:
-        before_by_container[u.container] = before_by_container.get(u.container, 0) + u.cc
+        before_by_container[u.container] = (
+            before_by_container.get(u.container, 0) + u.cc
+        )
 
     def wmc_other(u, src) -> int:
         base = before_by_container.get(u.container, 0)
@@ -352,8 +368,16 @@ def compute_file_impact(
             matched_before.add(prior.name)
             del_n = overlap(prior, removed_lines)
         else:
-            cand = _best_rename(u, before_units, after_names, matched_before,
-                                 removed_lines, before_src, after_src, rename_jaccard)
+            cand = _best_rename(
+                u,
+                before_units,
+                after_names,
+                matched_before,
+                removed_lines,
+                before_src,
+                after_src,
+                rename_jaccard,
+            )
             if cand is not None:
                 matched_before.add(cand.name)
                 del_n = overlap(cand, removed_lines)
@@ -443,7 +467,9 @@ def score_change(
         before_text = _show(before_ref, path, repo_path)
         if after_ref is None:
             try:
-                with open(f"{repo_path}/{path}", encoding="utf-8", errors="replace") as fh:
+                with open(
+                    f"{repo_path}/{path}", encoding="utf-8", errors="replace"
+                ) as fh:
                     after_text = fh.read()
             except OSError:
                 after_text = ""
@@ -496,8 +522,10 @@ def render_text(score: DecayScore, top_n: int = 10) -> str:
     """Human-readable summary: the change-level impact number, files
     skipped as oversized, and a ranked list of files to consider for
     refactoring (highest share of the impact first)."""
-    lines = [f"structural decay impact: {score.impact}",
-             f"files changed (scored): {score.files_changed}"]
+    lines = [
+        f"structural decay impact: {score.impact}",
+        f"files changed (scored): {score.files_changed}",
+    ]
 
     if score.skipped:
         lines.append(
@@ -524,7 +552,9 @@ def render_json(score: DecayScore) -> dict:
     return {
         "impact": score.impact,
         "files_changed": score.files_changed,
-        "skipped": [{"path": s.path, "diff_lines": s.diff_lines} for s in score.skipped],
+        "skipped": [
+            {"path": s.path, "diff_lines": s.diff_lines} for s in score.skipped
+        ],
         "files": [
             {
                 "path": fi.path,

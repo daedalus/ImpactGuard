@@ -1,25 +1,24 @@
 """Tests for ImpactGuard's structural decay model (decay_model.py)."""
 
+import subprocess
 import sys
 import tempfile
-import subprocess
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from impactguard.decay_model import (
+    DEFAULT_MAX_DIFF_LINES,
     Unit,
     compute_file_impact,
-    parse_unified_diff,
     diff_line_count,
-    extract_units,
-    score_change,
     enforce,
+    extract_units,
     is_warning,
-    render_text,
+    parse_unified_diff,
     render_json,
-    DEFAULT_MAX_DIFF_LINES,
+    render_text,
+    score_change,
 )
-
 
 # ── extract_units / cyclomatic complexity ──────────────────────────────────
 

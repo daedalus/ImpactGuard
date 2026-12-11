@@ -60,9 +60,7 @@ class TestGetAffectedTests:
         mock_db.get_affected_tests.return_value = ["tests/test_lib.py"]
         result = get_affected_tests(mock_db, ["src/lib.py"])
         assert result == ["tests/test_lib.py"]
-        mock_db.get_affected_tests.assert_called_once_with(
-            ["src/lib.py"], depth=5
-        )
+        mock_db.get_affected_tests.assert_called_once_with(["src/lib.py"], depth=5)
 
     def test_empty_changed_files(self, tmp_path):
         from unittest.mock import MagicMock
@@ -83,9 +81,7 @@ class TestGetAffectedTests:
         mock_db.get_affected_tests.return_value = ["tests/conftest.py"]
         result = get_affected_tests(mock_db, ["src/core.py"], depth=3)
         assert result == ["tests/conftest.py"]
-        mock_db.get_affected_tests.assert_called_once_with(
-            ["src/core.py"], depth=3
-        )
+        mock_db.get_affected_tests.assert_called_once_with(["src/core.py"], depth=3)
 
 
 class TestDescribeAffectedTests:

@@ -14,6 +14,7 @@ import pytest
 
 # ── Z3 type model ─────────────────────────────────────────────────────────────
 
+
 class TestTypeSubsumption:
     @pytest.fixture(autouse=True)
     def _need_z3(self) -> None:
@@ -42,7 +43,10 @@ class TestTypeSubsumption:
     def test_nested_generic_union_split_is_bracket_aware(self) -> None:
         from impactguard.constraint_check import check_subsumption
 
-        assert check_subsumption("Union[dict[str, int], None]", "dict[str, int]") == "narrowing"
+        assert (
+            check_subsumption("Union[dict[str, int], None]", "dict[str, int]")
+            == "narrowing"
+        )
         assert check_subsumption("dict[str,int]", "dict[str, int] | None") == "widening"
 
     def test_any_still_top(self) -> None:
@@ -378,4 +382,3 @@ def test_enforce_report_rejects_non_list(tmp_path: Path) -> None:
     path = tmp_path / "r.json"
     path.write_text(json.dumps({"risk": "HIGH"}))
     assert enforce_report(str(path), block_unknown=False) == 2
-

@@ -8,9 +8,9 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from impactguard.pr_comment import (
+    MARKER,
     CommentTarget,
     GitHubAPIError,
-    MARKER,
     find_existing,
     upsert_comment,
 )
@@ -48,14 +48,19 @@ def test_upsert_creates_when_no_existing_comment():
     list_resp = _FakeResponse([])
     create_resp = _FakeResponse({"html_url": "https://github.com/x/y/pull/42#comment"})
 
-    with patch("impactguard.pr_comment.urllib.request.urlopen", side_effect=[list_resp, create_resp]) as m:
+    with patch(
+        "impactguard.pr_comment.urllib.request.urlopen",
+        side_effect=[list_resp, create_resp],
+    ) as m:
         url = upsert_comment(_target(), "the report body")
 
     assert url == "https://github.com/x/y/pull/42#comment"
     # Second call should be a POST to the issue comments collection endpoint.
     second_req = m.call_args_list[1][0][0]
     assert second_req.get_method() == "POST"
-    assert second_req.full_url.endswith("/repos/daedalus/ImpactGuard/issues/42/comments")
+    assert second_req.full_url.endswith(
+        "/repos/daedalus/ImpactGuard/issues/42/comments"
+    )
     sent_body = json.loads(second_req.data.decode("utf-8"))
     assert sent_body["body"].startswith(MARKER)
     assert "the report body" in sent_body["body"]
@@ -65,7 +70,10 @@ def test_upsert_edits_existing_comment_in_place():
     list_resp = _FakeResponse([{"id": 7, "body": f"{MARKER}\nold report"}])
     patch_resp = _FakeResponse({"html_url": "https://github.com/x/y/pull/42#comment-7"})
 
-    with patch("impactguard.pr_comment.urllib.request.urlopen", side_effect=[list_resp, patch_resp]) as m:
+    with patch(
+        "impactguard.pr_comment.urllib.request.urlopen",
+        side_effect=[list_resp, patch_resp],
+    ) as m:
         url = upsert_comment(_target(), "new report body")
 
     assert url == "https://github.com/x/y/pull/42#comment-7"

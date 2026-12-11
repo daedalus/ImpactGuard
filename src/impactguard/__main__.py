@@ -229,7 +229,10 @@ def cmd_risk(args: argparse.Namespace) -> "int | list[dict[str, Any]]":
 
     try:
         return risk_main(
-            diff_path, args.runtime, args.output, lambda_=getattr(args, "lambda_factor", 1.0)
+            diff_path,
+            args.runtime,
+            args.output,
+            lambda_=getattr(args, "lambda_factor", 1.0),
         )
     finally:
         if _tmp_path is not None:
@@ -331,7 +334,10 @@ def cmd_decay(args: argparse.Namespace) -> int:
             json.dump(decay_model.render_json(score), fh, indent=2)
 
     blocked, exit_code = decay_model.enforce(
-        score, warn_at=args.warn_at, block_at=args.block_at, enforcement=args.enforcement
+        score,
+        warn_at=args.warn_at,
+        block_at=args.block_at,
+        enforcement=args.enforcement,
     )
     if blocked:
         print(
@@ -359,7 +365,10 @@ def cmd_comment(args: argparse.Namespace) -> int:
             body = fh.read()
     else:
         if sys.stdin.isatty():
-            print("Error: provide --body-file or pipe the report on stdin", file=sys.stderr)
+            print(
+                "Error: provide --body-file or pipe the report on stdin",
+                file=sys.stderr,
+            )
             return 1
         body = sys.stdin.read()
 
@@ -373,9 +382,8 @@ def cmd_comment(args: argparse.Namespace) -> int:
             try:
                 with open(event_path, encoding="utf-8") as fh:
                     event = json.load(fh)
-                pr_number = (
-                    event.get("pull_request", {}).get("number")
-                    or event.get("number")
+                pr_number = event.get("pull_request", {}).get("number") or event.get(
+                    "number"
                 )
             except (OSError, json.JSONDecodeError) as exc:
                 _log.debug("could not read GITHUB_EVENT_PATH: %s", exc)
@@ -388,7 +396,9 @@ def cmd_comment(args: argparse.Namespace) -> int:
         )
         return 1
 
-    target = pr_comment.CommentTarget(repo_slug=repo_slug, pr_number=int(pr_number), token=token)
+    target = pr_comment.CommentTarget(
+        repo_slug=repo_slug, pr_number=int(pr_number), token=token
+    )
     try:
         url = pr_comment.upsert_comment(target, body)
     except pr_comment.GitHubAPIError as exc:
@@ -847,7 +857,10 @@ def _run_diff_pipe(
 
 
 def _run_diff_file(
-    args: argparse.Namespace, strict_extraction: bool, use_call_graph: bool, conservative: bool,
+    args: argparse.Namespace,
+    strict_extraction: bool,
+    use_call_graph: bool,
+    conservative: bool,
 ) -> dict[str, Any] | None:
     from .pipeline import run_pipeline_diff
 
@@ -935,7 +948,14 @@ def cmd_check_diff(args: argparse.Namespace) -> int:
     conservative: bool = getattr(args, "conservative", False)
 
     if getattr(args, "pipe", False):
-        result = _run_diff_pipe(args, suggest_patch, show_patch, strict_extraction, use_call_graph, conservative)
+        result = _run_diff_pipe(
+            args,
+            suggest_patch,
+            show_patch,
+            strict_extraction,
+            use_call_graph,
+            conservative,
+        )
     else:
         result = _run_diff_file(args, strict_extraction, use_call_graph, conservative)
 
@@ -1578,7 +1598,9 @@ def cmd_feedback(args: argparse.Namespace) -> int:
         if not weights:
             needs = compute_data_needs(outcomes)
             if needs:
-                print("Not enough data for calibration (need ≥ 5 outcomes per category):")
+                print(
+                    "Not enough data for calibration (need ≥ 5 outcomes per category):"
+                )
                 for ct, needed in sorted(needs.items()):
                     print(f"  {ct}: {needed} more outcome(s) needed")
             else:

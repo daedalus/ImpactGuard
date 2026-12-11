@@ -239,7 +239,10 @@ def compute_calibrated_weights(
             needed = _MIN_SAMPLES - len(results)
             _log.info(
                 "Calibration: '%s' has %d outcome(s) — need %d more to reach %d-sample threshold.",
-                ct, len(results), needed, _MIN_SAMPLES,
+                ct,
+                len(results),
+                needed,
+                _MIN_SAMPLES,
             )
             continue
         rate = sum(results) / len(results)
@@ -329,6 +332,7 @@ def apply_weights_to_config(
 
     # Atomic write: write to temp file then rename
     import tempfile
+
     try:
         fd, tmp_path = tempfile.mkstemp(
             dir=path.parent, suffix=".tmp", prefix=".impactguard_"

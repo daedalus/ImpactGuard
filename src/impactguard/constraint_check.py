@@ -59,6 +59,7 @@ def _z3_available() -> bool:
     """
     try:
         import z3  # noqa: F401
+
         return hasattr(z3, "Solver")
     except ImportError:
         return False
@@ -213,7 +214,9 @@ def _run_subsumption_query(
     return solver.check()
 
 
-def _classify_results(widening_result: Any, narrowing_result: Any, z3: Any) -> str | None:
+def _classify_results(
+    widening_result: Any, narrowing_result: Any, z3: Any
+) -> str | None:
     """Classify paired widening/narrowing Z3 check results."""
     if widening_result == z3.unknown or narrowing_result == z3.unknown:
         return "unknown"
@@ -263,8 +266,12 @@ def check_subsumption(
     val_sort = _value_sort(z3)
     v = z3.Const("v", val_sort)
 
-    widening_result = _run_subsumption_query(old_pred, new_pred, v, timeout_ms, True, z3)
-    narrowing_result = _run_subsumption_query(new_pred, old_pred, v, timeout_ms, True, z3)
+    widening_result = _run_subsumption_query(
+        old_pred, new_pred, v, timeout_ms, True, z3
+    )
+    narrowing_result = _run_subsumption_query(
+        new_pred, old_pred, v, timeout_ms, True, z3
+    )
 
     return _classify_results(widening_result, narrowing_result, z3)
 

@@ -11,8 +11,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from impactguard.constraint_check import (
-    _z3_available,
     _reset,
+    _z3_available,
     check_subsumption,
     classify_type_change,
 )
@@ -157,6 +157,8 @@ def test_no_z3_deadlock_large_union():
     transitions, exercising the lock ordering on each member."""
     _skip_no_z3()
     _reset(force=True)
-    r = classify_type_change("int | str | bool | bytes | float | complex | None",
-                              "int | str | bool | bytes | float | complex")
+    r = classify_type_change(
+        "int | str | bool | bytes | float | complex | None",
+        "int | str | bool | bytes | float | complex",
+    )
     assert r in ("narrowing", None)

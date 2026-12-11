@@ -17,7 +17,6 @@ import os
 import pathlib
 import pickle
 import sqlite3
-import struct
 import tempfile
 import time
 
@@ -39,6 +38,7 @@ from impactguard.cache import (
 # ═══════════════════════════════════════════════════════════════════════════════
 # BloomFilter
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 class TestBloomFilter:
     def test_init_default(self):
@@ -112,6 +112,7 @@ class TestBloomFilter:
 # Cache
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 @pytest.fixture
 def temp_db():
     tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
@@ -123,7 +124,9 @@ def temp_db():
 class TestCache:
     def test_init_creates_table(self, temp_db):
         c = Cache(db_path=temp_db)
-        cur = c.con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='cache'")
+        cur = c.con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='cache'"
+        )
         assert cur.fetchone() is not None
         c.close()
 
@@ -358,6 +361,7 @@ class TestCache:
 # Singleton / Environment
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 class TestSingleton:
     def test_get_cache_returns_same_instance(self):
         reset_cache_metrics()
@@ -371,6 +375,7 @@ class TestSingleton:
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", tmp.name)
         # Force re-creation by reaching into module internals
         import impactguard.cache as cache_mod
+
         old = cache_mod._cache
         cache_mod._cache = None
         try:
@@ -382,6 +387,7 @@ class TestSingleton:
 
     def test_get_cache_uses_env_max_entries(self, monkeypatch):
         import impactguard.cache as cache_mod
+
         tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         tmp.close()
         monkeypatch.setenv("IMPACTGUARD_CACHE_MAX_ENTRIES", "100")
@@ -399,6 +405,7 @@ class TestSingleton:
 # ═══════════════════════════════════════════════════════════════════════════════
 # Metrics
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 class TestMetrics:
     def test_metrics_track_hits_and_misses(self, temp_db):
@@ -440,10 +447,12 @@ class TestMetrics:
 # _ast_cache wrappers
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 class TestAstCache:
     def test_cached_ast_parse(self, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         reset_cache_metrics()
         source = "def foo(): pass"
@@ -454,6 +463,7 @@ class TestAstCache:
     def test_cached_ast_parse_hit(self, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         reset_cache_metrics()
         source = "x = 42"
@@ -465,6 +475,7 @@ class TestAstCache:
     def test_cached_ast_parse_syntax_error(self, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         with pytest.raises(SyntaxError):
             cached_ast_parse("def foo(:")
@@ -472,6 +483,7 @@ class TestAstCache:
     def test_cached_read_text(self, tmp_path, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         f = tmp_path / "test.txt"
         f.write_text("hello world")
@@ -481,6 +493,7 @@ class TestAstCache:
     def test_cached_read_text_hit(self, tmp_path, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         f = tmp_path / "test.txt"
         f.write_text("data")
@@ -495,6 +508,7 @@ class TestAstCache:
     def test_cached_read_text_with_path_object(self, tmp_path, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         f = tmp_path / "test.py"
         f.write_text("import os")
@@ -504,6 +518,7 @@ class TestAstCache:
     def test_cached_ast_parse_is_ast_module(self, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         source = "import sys\n\n\ndef main():\n    pass"
         tree = cached_ast_parse(source)
@@ -515,15 +530,18 @@ class TestAstCache:
 # Integration: modules actually use cached reads
 # ═══════════════════════════════════════════════════════════════════════════════
 
+
 class TestIntegration:
     def test_extract_signatures_uses_cache(self, tmp_path, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         reset_cache_metrics()
         f = tmp_path / "mod.py"
         f.write_text("def foo(): return 1")
         from impactguard.extract_signatures import extract
+
         sigs = extract([str(f)])
         assert len(sigs) == 1
         assert sigs[0]["name"] == "foo"
@@ -531,22 +549,26 @@ class TestIntegration:
     def test_extract_calls_uses_cache(self, tmp_path, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         reset_cache_metrics()
         f = tmp_path / "main.py"
         f.write_text("foo()\nbar()")
         from impactguard.extract_calls import extract
+
         calls = extract(f)
         assert len(calls) == 2
 
     def test_analyze_module_uses_cache(self, tmp_path, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         reset_cache_metrics()
         f = tmp_path / "target.py"
         f.write_text("x = 1")
         from impactguard.analyze_module import analyze
+
         result = analyze(str(f))
         assert result is not None
         assert result["file"] == str(f)
@@ -554,22 +576,28 @@ class TestIntegration:
     def test_semantic_analysis_uses_cache(self, tmp_path, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         reset_cache_metrics()
         f = tmp_path / "behavior.py"
         f.write_text("def fn():\n    return 1")
         from impactguard.semantic_analysis import analyze_behavior
+
         result = analyze_behavior([str(f)])
         assert any("behavior.py:fn" in k for k in result)
 
     def test_class_hierarchy_uses_cache(self, tmp_path, temp_db, monkeypatch):
         monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
         import impactguard.cache as cache_mod
+
         cache_mod._cache = None
         reset_cache_metrics()
         f = tmp_path / "hier.py"
-        f.write_text("from abc import ABC\n\nclass MyBase(ABC):\n    def method(self): pass\n")
+        f.write_text(
+            "from abc import ABC\n\nclass MyBase(ABC):\n    def method(self): pass\n"
+        )
         from impactguard.class_hierarchy import extract_class_hierarchy
+
         result = extract_class_hierarchy([str(f)])
         assert "MyBase" in result
         assert result["MyBase"]["is_abc"]
@@ -578,6 +606,7 @@ class TestIntegration:
 # ═══════════════════════════════════════════════════════════════════════════════
 # Edge cases
 # ═══════════════════════════════════════════════════════════════════════════════
+
 
 class TestEdgeCases:
     def test_empty_string_key(self, temp_db):
@@ -746,6 +775,7 @@ class TestFastWalk:
         import ast
 
         from impactguard._ast_cache import fast_walk
+
         src = "import os\nclass Foo:\n    def bar(self): pass\ndef baz(): pass"
         tree = ast.parse(src)
         stdlib = sorted(str(n) for n in ast.walk(tree))
@@ -756,6 +786,7 @@ class TestFastWalk:
         import ast
 
         from impactguard._ast_cache import fast_walk
+
         tree = ast.parse("")
         assert len(fast_walk(tree)) == 1  # just Module
 
@@ -763,6 +794,7 @@ class TestFastWalk:
         import ast
 
         import impactguard._ast_cache as mod
+
         src = "x = 1\ndef f(): pass\nclass C: pass"
         tree = ast.parse(src)
         backend = mod._WALK_BACKEND
@@ -779,6 +811,7 @@ class TestFastWalk:
         import ast
 
         from impactguard._ast_cache import fast_walk
+
         src = "for i in range(10): pass\nif True: x = 1\ntry: pass\nexcept: pass"
         tree = ast.parse(src)
         nodes = fast_walk(tree)
@@ -865,7 +898,9 @@ class TestFastWalk:
 
     def test_class_hierarchy_uses_fast_walk(self, tmp_path):
         f = tmp_path / "base.py"
-        f.write_text("from abc import ABC\n\nclass MyBase(ABC):\n    def method(self): pass\n")
+        f.write_text(
+            "from abc import ABC\n\nclass MyBase(ABC):\n    def method(self): pass\n"
+        )
 
         from impactguard.class_hierarchy import extract_class_hierarchy
 

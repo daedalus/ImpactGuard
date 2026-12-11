@@ -147,7 +147,13 @@ def generate_fix_candidates(report_item: dict[str, Any]) -> list[dict[str, Any]]
     # CST patching is Python-only; skip non-Python files
     if not file_path.endswith(".py"):
         return _make_text_fallback(
-            file_path, func_name, param_name, report_item, 0.7, 0.8, 0.7,
+            file_path,
+            func_name,
+            param_name,
+            report_item,
+            0.7,
+            0.8,
+            0.7,
             error="CST patching is Python-only; text patch provided instead",
         )
 
@@ -173,7 +179,13 @@ def generate_fix_candidates(report_item: dict[str, Any]) -> list[dict[str, Any]]
         ]
 
     return _make_text_fallback(
-        file_path, func_name, param_name, report_item, 0.7, 0.8, 0.7,
+        file_path,
+        func_name,
+        param_name,
+        report_item,
+        0.7,
+        0.8,
+        0.7,
         error=cst_error,
     )
 
@@ -314,7 +326,8 @@ def apply_safe_fixes(risk_items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for file_path, fixes in grouped.items():
         if not file_path.endswith(".py"):
             _log.warning(
-                "Skipping CST patch for non-Python file '%s'", file_path,
+                "Skipping CST patch for non-Python file '%s'",
+                file_path,
             )
             continue
         if len(fixes) != 1:

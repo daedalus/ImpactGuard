@@ -672,12 +672,8 @@ class TestTypeChangeKindWithParser:
         to Z3's type model and would produce wrong results."""
         from impactguard.compare_signatures import _type_change_kind
 
-        with patch(
-            "impactguard.constraint_check.classify_type_change"
-        ) as mock_z3:
-            r = _type_change_kind(
-                "string | null", "string", self._ts_parse
-            )
+        with patch("impactguard.constraint_check.classify_type_change") as mock_z3:
+            r = _type_change_kind("string | null", "string", self._ts_parse)
         mock_z3.assert_not_called()
         assert r == "narrowing"
 
@@ -686,12 +682,8 @@ class TestTypeChangeKindWithParser:
         Python-native type names that Z3 could handle."""
         from impactguard.compare_signatures import _type_change_kind
 
-        with patch(
-            "impactguard.constraint_check.classify_type_change"
-        ) as mock_z3:
-            r = _type_change_kind(
-                "int | None", "int", self._ts_parse
-            )
+        with patch("impactguard.constraint_check.classify_type_change") as mock_z3:
+            r = _type_change_kind("int | None", "int", self._ts_parse)
         mock_z3.assert_not_called()
         assert r == "narrowing"
 

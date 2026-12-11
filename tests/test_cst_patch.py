@@ -62,7 +62,10 @@ def test_patch_function_adds_default():
 
 
 def test_patch_function_exception():
-    with mock_patch("impactguard.cst_patch.cst.parse_module", side_effect=RuntimeError("parse failed")):
+    with mock_patch(
+        "impactguard.cst_patch.cst.parse_module",
+        side_effect=RuntimeError("parse failed"),
+    ):
         result, error = patch_function("def foo(x): pass\n", "foo", "x")
         assert result is None
         assert error == "parse failed"

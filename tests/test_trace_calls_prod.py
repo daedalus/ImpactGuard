@@ -157,6 +157,7 @@ def test_trace_wrapper_lock_no_deadlock():
     def flush_worker():
         nonlocal flush_path
         import tempfile
+
         try:
             with tempfile.NamedTemporaryFile(
                 mode="w", suffix=".json", delete=False
@@ -184,6 +185,7 @@ def test_trace_wrapper_lock_no_deadlock():
             tcp.should_sample = orig_should
             tcp.LAST_FLUSH = orig_last_flush
             import os
+
             if flush_path and os.path.exists(flush_path):
                 os.unlink(flush_path)
             pytest.fail("trace wrapper lock deadlocked (thread hung for 30s)")
@@ -192,6 +194,7 @@ def test_trace_wrapper_lock_no_deadlock():
     tcp.LAST_FLUSH = orig_last_flush
     if flush_path:
         import os
+
         if os.path.exists(flush_path):
             os.unlink(flush_path)
     if errors:

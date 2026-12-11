@@ -111,9 +111,7 @@ def test_ignore_comment_no_space_after_colon(tmp_path: Path) -> None:
     from impactguard.extract_signatures import extract
 
     src = tmp_path / "mod.py"
-    src.write_text(
-        "# impactguard:ignore\ndef foo(x):\n    pass\n"
-    )
+    src.write_text("# impactguard:ignore\ndef foo(x):\n    pass\n")
     sigs = extract([str(src)])
     foo = next(s for s in sigs if s["name"] == "foo")
     assert foo["ignored"] is True
@@ -124,9 +122,7 @@ def test_ignore_comment_case_insensitive(tmp_path: Path) -> None:
     from impactguard.extract_signatures import extract
 
     src = tmp_path / "mod.py"
-    src.write_text(
-        "# ImpactGuard: Ignore\ndef foo(x):\n    pass\n"
-    )
+    src.write_text("# ImpactGuard: Ignore\ndef foo(x):\n    pass\n")
     sigs = extract([str(src)])
     foo = next(s for s in sigs if s["name"] == "foo")
     assert foo["ignored"] is True
@@ -137,9 +133,7 @@ def test_ignore_comment_extra_whitespace(tmp_path: Path) -> None:
     from impactguard.extract_signatures import extract
 
     src = tmp_path / "mod.py"
-    src.write_text(
-        "# impactguard:   ignore\ndef foo(x):\n    pass\n"
-    )
+    src.write_text("# impactguard:   ignore\ndef foo(x):\n    pass\n")
     sigs = extract([str(src)])
     foo = next(s for s in sigs if s["name"] == "foo")
     assert foo["ignored"] is True
@@ -150,9 +144,7 @@ def test_ignore_comment_tab_separated(tmp_path: Path) -> None:
     from impactguard.extract_signatures import extract
 
     src = tmp_path / "mod.py"
-    src.write_text(
-        "# impactguard:\tignore\ndef foo(x):\n    pass\n"
-    )
+    src.write_text("# impactguard:\tignore\ndef foo(x):\n    pass\n")
     sigs = extract([str(src)])
     foo = next(s for s in sigs if s["name"] == "foo")
     assert foo["ignored"] is True
@@ -189,18 +181,18 @@ def test_has_ignore_comment_fallback_variants() -> None:
     from impactguard.languages.lib.shared import has_ignore_comment_fallback
 
     lines = [
-        "def unrelated(): pass",     # 0
-        "# impactguard:ignore",      # 1 — no space after colon
-        "def foo(x): pass",          # 2
-        "",                          # 3
-        "# ImpactGuard: Ignore",     # 4 — mixed case
-        "def bar(y): pass",          # 5
-        "",                          # 6
-        "# impactguard:   ignore",   # 7 — extra whitespace
-        "def baz(z): pass",          # 8
-        "",                          # 9
-        "#  impactguard:\tignore",   # 10 — leading whitespace + tab
-        "def qux(w): pass",          # 11
+        "def unrelated(): pass",  # 0
+        "# impactguard:ignore",  # 1 — no space after colon
+        "def foo(x): pass",  # 2
+        "",  # 3
+        "# ImpactGuard: Ignore",  # 4 — mixed case
+        "def bar(y): pass",  # 5
+        "",  # 6
+        "# impactguard:   ignore",  # 7 — extra whitespace
+        "def baz(z): pass",  # 8
+        "",  # 9
+        "#  impactguard:\tignore",  # 10 — leading whitespace + tab
+        "def qux(w): pass",  # 11
     ]
 
     # no-space-after-colon: tag on line 1, def on line 2

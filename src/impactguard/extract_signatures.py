@@ -308,12 +308,16 @@ def extract(
             def visit_Expr(self, node: ast.Expr) -> None:
                 if isinstance(node.value, ast.Call):
                     call = node.value
-                    if (isinstance(call.func, ast.Attribute)
-                            and isinstance(call.func.value, ast.Name)
-                            and call.func.value.id == "__all__"):
+                    if (
+                        isinstance(call.func, ast.Attribute)
+                        and isinstance(call.func.value, ast.Name)
+                        and call.func.value.id == "__all__"
+                    ):
                         if call.func.attr == "append" and call.args:
                             arg = call.args[0]
-                            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                            if isinstance(arg, ast.Constant) and isinstance(
+                                arg.value, str
+                            ):
                                 if self._all_names is None:
                                     self._all_names = set()
                                 self._all_names.add(arg.value)
