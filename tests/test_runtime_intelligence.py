@@ -60,7 +60,9 @@ def test_normalize_runtime_entry_non_dict():
 
 
 def test_normalize_runtime_entry_with_language():
-    result = _normalize_runtime_entry({"function": "foo", "calls": 5, "language": "rust"})
+    result = _normalize_runtime_entry(
+        {"function": "foo", "calls": 5, "language": "rust"}
+    )
     assert result is not None
     assert result["language"] == "rust"
 
@@ -124,7 +126,9 @@ def test_load_runtime_observations_valid(tmp_path):
     from impactguard.runtime_intelligence import load_runtime_observations
 
     f = tmp_path / "runtime.json"
-    f.write_text('[\n{"function": "mod:foo", "count": 5},\n{"function": "mod:bar", "count": 3}\n]')
+    f.write_text(
+        '[\n{"function": "mod:foo", "count": 5},\n{"function": "mod:bar", "count": 3}\n]'
+    )
     result = load_runtime_observations(str(f))
     assert len(result) == 2
     fqnames = {r["function"] for r in result}

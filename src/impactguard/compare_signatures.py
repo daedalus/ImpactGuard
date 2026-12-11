@@ -27,9 +27,7 @@ def load(path: str) -> dict[str, dict[str, Any]]:
             f"Invalid JSON in signatures file '{path}': nesting too deep"
         ) from exc
     except UnicodeDecodeError as exc:
-        raise ValueError(
-            f"Signatures file '{path}' is not valid UTF-8: {exc}"
-        ) from exc
+        raise ValueError(f"Signatures file '{path}' is not valid UTF-8: {exc}") from exc
 
     if not isinstance(data, list):
         raise ValueError(
@@ -616,7 +614,10 @@ def _heuristic_type(
     if inferred is not None:
         _log.debug(
             "Inferred type '%s' for %s arg '%s' in %s (name-based heuristic)",
-            inferred, side, arg_name, fqname,
+            inferred,
+            side,
+            arg_name,
+            fqname,
         )
     return inferred
 
@@ -658,7 +659,9 @@ def _compare_kwonly_types(
         if arg_name not in new_kw:
             continue
         old_type = _heuristic_type(fqname, arg_name, old_arg.get("type"), "old")
-        new_type = _heuristic_type(fqname, arg_name, new_kw[arg_name].get("type"), "new")
+        new_type = _heuristic_type(
+            fqname, arg_name, new_kw[arg_name].get("type"), "new"
+        )
         if old_type is None or new_type is None or old_type == new_type:
             continue
         kind = _type_change_kind(old_type, new_type, union_parser)
@@ -688,7 +691,9 @@ def _compare_argument_types(
     fill in the missing side so that ``None → "int"`` or ``"str" → None``
     changes in partially-typed codebases are flagged.
     """
-    _compare_positional_types(fqname, old_sig, new_sig, union_parser, breaking, nonbreaking)
+    _compare_positional_types(
+        fqname, old_sig, new_sig, union_parser, breaking, nonbreaking
+    )
     _compare_kwonly_types(fqname, old_kw, new_kw, union_parser, breaking, nonbreaking)
 
 

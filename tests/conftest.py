@@ -21,6 +21,7 @@ def _isolate_cache():
 
     # Reset any cached singleton so it picks up the new path
     import impactguard.cache as cache_mod
+
     cache_mod._cache = None
 
     yield
@@ -34,9 +35,11 @@ def _isolate_cache():
         pass
     try:
         import shutil
+
         shutil.rmtree(cache_dir, ignore_errors=True)
     except Exception:
         pass
+
 
 # ---------------------------------------------------------------------------
 # Robustness Evaluator — wired to pytest hooks

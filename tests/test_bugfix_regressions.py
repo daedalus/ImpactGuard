@@ -14,6 +14,7 @@ import pytest
 
 # ── Z3 type model ─────────────────────────────────────────────────────────────
 
+
 class TestTypeSubsumption:
     @pytest.fixture(autouse=True)
     def _need_z3(self) -> None:
@@ -42,7 +43,10 @@ class TestTypeSubsumption:
     def test_nested_generic_union_split_is_bracket_aware(self) -> None:
         from impactguard.constraint_check import check_subsumption
 
-        assert check_subsumption("Union[dict[str, int], None]", "dict[str, int]") == "narrowing"
+        assert (
+            check_subsumption("Union[dict[str, int], None]", "dict[str, int]")
+            == "narrowing"
+        )
         assert check_subsumption("dict[str,int]", "dict[str, int] | None") == "widening"
 
     def test_any_still_top(self) -> None:
@@ -379,3 +383,35 @@ def test_enforce_report_rejects_non_list(tmp_path: Path) -> None:
     path.write_text(json.dumps({"risk": "HIGH"}))
     assert enforce_report(str(path), block_unknown=False) == 2
 
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def test_regression_changelog_git_refs_path_unbound(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A function-local `from pathlib import Path` made Path local to all of
+    # generate_changelog, so the git-ref branch raised UnboundLocalError.
+    from impactguard.pipeline import generate_changelog
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "t")
+    mod = repo / "mod.py"
+    mod.write_text("def foo(a):\n    return a\n")
+    _git(repo, "add", "mod.py")
+    _git(repo, "commit", "-qm", "old")
+    old = _git(repo, "rev-parse", "HEAD")
+    mod.write_text("def foo(a, b):\n    return a + b\n")
+    _git(repo, "commit", "-qam", "new")
+    new = _git(repo, "rev-parse", "HEAD")
+    monkeypatch.chdir(repo)
+
+    changelog = generate_changelog(old_ref=old, new_ref=new)
+
+    assert "foo" in changelog

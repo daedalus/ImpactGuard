@@ -3420,9 +3420,8 @@ class TestFeedbackCalibration:
         for lines, values in cases:
             # control: the reference agrees with itself
             assert reference(lines, values) == reference(lines, values)
-            assert (
-                _update_existing_keys(list(lines), dict(values))
-                == reference(lines, values)
+            assert _update_existing_keys(list(lines), dict(values)) == reference(
+                lines, values
             )
 
     def test_apply_weights_empty_dict(self, tmp_path):

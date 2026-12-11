@@ -148,6 +148,7 @@ def exposure(count: int, max_count: int) -> float:
     # Check for an absolute reference point in config
     try:
         from .config import get as cfg_get
+
         absolute_max = cfg_get("risk", "exposure_max_count", 0)
         if absolute_max and absolute_max > 0:
             max_count = max(max_count, absolute_max)

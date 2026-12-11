@@ -164,7 +164,8 @@ def _find_config_file(start: Path | None = None) -> Path | None:
             _log.debug(
                 "No .git found within %d parent levels; stopped at '%s'. "
                 "Use --config to set an explicit path.",
-                max_depth, directory,
+                max_depth,
+                directory,
             )
             break
         candidate = directory / "impactguard.toml"
@@ -319,9 +320,7 @@ def _validate_int_value(key_prefix: str, value: Any, issues: list[str]) -> None:
             f"ERROR: {key_prefix} should be an integer, got {type(value).__name__!r}."
         )
     elif value <= 0:
-        issues.append(
-            f"ERROR: {key_prefix} = {value!r} must be a positive integer."
-        )
+        issues.append(f"ERROR: {key_prefix} = {value!r} must be a positive integer.")
 
 
 def _validate_config_value(

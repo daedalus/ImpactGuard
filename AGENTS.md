@@ -111,6 +111,8 @@ Run `impactguard --help` for details.
 
 - **Linter:** ruff (0 issues target)
 - **Type checker:** mypy (strict mode)
+- **Ratchets:** `tools/lint_ratchet.sh {mypy|lizard|prospector}` (CI and pre-commit) fails on findings not in `.github/<tool>-baseline.txt`; ruff's is `[tool.ruff.lint.extend-per-file-ignores]`. Delete fixed entries; never add one.
+- **ruff version:** the pre-commit `rev` must equal ruff in `uv.lock` (CI uses the lock).
 
 ---
 

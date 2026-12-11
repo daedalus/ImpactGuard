@@ -14,6 +14,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
@@ -23,6 +24,8 @@ jobs:
         uses: cicd-sensor/cicd-sensor-action@1935de498397aa7b9bf6ac7ca822ddb430a34843 # v0.0.31
 
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing below pushes
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
@@ -46,12 +49,15 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: cicd-sensor
         uses: cicd-sensor/cicd-sensor-action@1935de498397aa7b9bf6ac7ca822ddb430a34843 # v0.0.31
 
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing below pushes
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -70,25 +76,42 @@ jobs:
       - name: Run ruff
         run: uv run ruff check src/ tests/
 
+      # Ratchets (tools/lint_ratchet.sh): a finding not in .github/<tool>-baseline.txt
+      # fails. Delete fixed entries from the baseline; never add one.
       - name: Run prospector
-        run: uv run prospector src/
+        run: tools/lint_ratchet.sh prospector
+
+      # opengrep is not on PyPI: install a pinned release, checksum-verified
+      # installer, cosign-verified binary.
+      - name: Install cosign
+        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
 
       - name: Install opengrep
+        env:
+          OPENGREP_VERSION: v2.1.0
+          INSTALLER_SHA256: 169ed90fb8a5116d01bc0e51ee810dbd67188cda44c6f6c743ffe42ae04059b8
         run: |
-          curl -sSL https://github.com/opengrep/opengrep/releases/latest/download/opengrep-linux-x64 -o /usr/local/bin/opengrep
-          chmod +x /usr/local/bin/opengrep
+          curl -fsSL --max-time 60 --retry 3 -o "$RUNNER_TEMP/install.sh" \
+            "https://raw.githubusercontent.com/opengrep/opengrep/$OPENGREP_VERSION/install.sh"
+          echo "$INSTALLER_SHA256  $RUNNER_TEMP/install.sh" | sha256sum -c -
+          timeout 300 bash "$RUNNER_TEMP/install.sh" -v "$OPENGREP_VERSION" --verify-signatures
 
       - name: Run opengrep
-        run: opengrep scan --config=auto --severity=ERROR src/
+        run: ~/.opengrep/cli/latest/opengrep scan --config=auto --severity=ERROR src/
 
       - name: Run mypy
-        run: uv run mypy src/
+        run: tools/lint_ratchet.sh mypy
 
       - name: Run vulture
-        run: uv run vulture --min-confidence 90 .
+        run: uv run vulture --min-confidence 90 --exclude .venv .
+
+      # AGENTS.md rule 20: --CCN=15.
+      - name: Run lizard
+        run: tools/lint_ratchet.sh lizard
 
   test-languages:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
@@ -98,6 +121,8 @@ jobs:
         uses: cicd-sensor/cicd-sensor-action@1935de498397aa7b9bf6ac7ca822ddb430a34843 # v0.0.31
 
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing below pushes
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
@@ -122,66 +147,44 @@ jobs:
       - name: Run vulture
         run: vulture --min-confidence 90 .
 
-  test-languages:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.12", "3.13"]
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-
-      - name: Install dependencies (with language support)
-        run: uv pip install --system -e ".[all]"
-
-      - name: Run tests with coverage
-        run: pytest --cov --cov-report=xml --cov-report=term-missing
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
-        with:
-          files: ./coverage.xml
-          fail_ci_if_error: false
-
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: cicd-sensor
         uses: cicd-sensor/cicd-sensor-action@1935de498397aa7b9bf6ac7ca822ddb430a34843 # v0.0.31
 
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing below pushes
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      # uv's venvs have no pip: build and check with uv itself.
       - name: Build package
-        run: |
-          uv sync --locked
-          uv run python -m pip install build
-          uv run python -m build
+        run: uv build
 
       - name: Check package
-        run: uv run python -m pip install twine && uv run python -m twine check dist/*
+        run: uvx twine check dist/*
 
   smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: cicd-sensor
         uses: cicd-sensor/cicd-sensor-action@1935de498397aa7b9bf6ac7ca822ddb430a34843 # v0.0.31
 
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing below pushes
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -196,7 +199,7 @@ jobs:
 
       - name: Run smoke tests (no skips allowed)
         run: |
-          uv run pytest tests/test_reliability_smoke.py -q -rs --junitxml=smoke.xml
+          uv run pytest tests/test_reliability_smoke.py -q -rs --no-cov --junitxml=smoke.xml  # 3 tests: global --cov-fail-under=80 cannot apply
           uv run python - <<'PY'
           import sys
           import xml.etree.ElementTree as ET
@@ -210,12 +213,15 @@ jobs:
 
   robustness:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: cicd-sensor
         uses: cicd-sensor/cicd-sensor-action@1935de498397aa7b9bf6ac7ca822ddb430a34843 # v0.0.31
 
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false  # nothing below pushes
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -277,6 +283,7 @@ jobs:
 
   impactguard:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
@@ -290,6 +297,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0  # Need full history for git comparisons
+          persist-credentials: false  # nothing below pushes
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -336,26 +344,26 @@ jobs:
             echo "## ImpactGuard analysis summary"
             if [ -f impactguard-output/analysis_summary.json ]; then
               uv run python - <<'PY'
-              import json
-              from pathlib import Path
-              summary = json.loads(Path("impactguard-output/analysis_summary.json").read_text())
-              counters = summary.get("counters", {})
-              print(f"- status: {summary.get('status')}")
-              print(f"- parse_failures: {counters.get('parse_failures', 0)}")
-              print(f"- skipped_files: {counters.get('skipped_files', 0)}")
-              print(f"- unsupported_files: {counters.get('unsupported_files', 0)}")
-              print(f"- call_extraction_failures: {counters.get('call_extraction_failures', 0)}")
-              print(f"- runtime_data_issues: {counters.get('runtime_data_issues', 0)}")
-              print(f"- fqname_collision_risk: {counters.get('fqname_collision_risk', 0)}")
-              runtime = summary.get("runtime", {})
-              print(f"- runtime_state: {runtime.get('state', 'unknown')}")
-              policy = summary.get("policy", {})
-              violations = policy.get("violations", {})
-              print(f"- policy_violations: {len(violations)}")
-              if violations:
-                  for key, detail in violations.items():
-                      print(f"  - {key}: {detail.get('value')} > {detail.get('max_allowed')}")
-              PY
+          import json
+          from pathlib import Path
+          summary = json.loads(Path("impactguard-output/analysis_summary.json").read_text())
+          counters = summary.get("counters", {})
+          print(f"- status: {summary.get('status')}")
+          print(f"- parse_failures: {counters.get('parse_failures', 0)}")
+          print(f"- skipped_files: {counters.get('skipped_files', 0)}")
+          print(f"- unsupported_files: {counters.get('unsupported_files', 0)}")
+          print(f"- call_extraction_failures: {counters.get('call_extraction_failures', 0)}")
+          print(f"- runtime_data_issues: {counters.get('runtime_data_issues', 0)}")
+          print(f"- fqname_collision_risk: {counters.get('fqname_collision_risk', 0)}")
+          runtime = summary.get("runtime", {})
+          print(f"- runtime_state: {runtime.get('state', 'unknown')}")
+          policy = summary.get("policy", {})
+          violations = policy.get("violations", {})
+          print(f"- policy_violations: {len(violations)}")
+          if violations:
+              for key, detail in violations.items():
+                  print(f"  - {key}: {detail.get('value')} > {detail.get('max_allowed')}")
+          PY
             else
               echo "analysis_summary.json missing"
             fi
@@ -363,18 +371,18 @@ jobs:
               echo ""
               echo "### Gate"
               uv run python - <<'PY'
-              import json
-              from pathlib import Path
-              gate = json.loads(Path("impactguard-output/gate_summary.json").read_text())
-              print(f"- blocked: {gate.get('blocked', False)}")
-              print(f"- high: {gate.get('risk', {}).get('high', 0)}")
-              print(f"- unknown: {gate.get('risk', {}).get('unknown', 0)}")
-              reasons = gate.get("reasons", [])
-              if reasons:
-                  print("- reasons:")
-                  for reason in reasons:
-                      print(f"  - {reason}")
-              PY
+          import json
+          from pathlib import Path
+          gate = json.loads(Path("impactguard-output/gate_summary.json").read_text())
+          print(f"- blocked: {gate.get('blocked', False)}")
+          print(f"- high: {gate.get('risk', {}).get('high', 0)}")
+          print(f"- unknown: {gate.get('risk', {}).get('unknown', 0)}")
+          reasons = gate.get("reasons", [])
+          if reasons:
+              print("- reasons:")
+              for reason in reasons:
+                  print(f"  - {reason}")
+          PY
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 

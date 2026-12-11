@@ -13,7 +13,9 @@ from impactguard.pipeline import run_pipeline
 
 
 def _sig(
-    fqname: str, file_path: str, positional: list[dict[str, object]],
+    fqname: str,
+    file_path: str,
+    positional: list[dict[str, object]],
     kwonly: list[dict[str, object]] | None = None,
 ) -> dict[str, object]:
     return {
@@ -59,10 +61,15 @@ def test_build_change_events_required_kwonly_added(tmp_path):
     fqname = "mod.py:foo"
     old_sigs = [_sig(fqname, str(source), [], kwonly=[])]
     new_sigs = [
-        _sig(fqname, str(source), [], kwonly=[
-            {"name": "a", "has_default": False},
-            {"name": "b", "has_default": False},
-        ])
+        _sig(
+            fqname,
+            str(source),
+            [],
+            kwonly=[
+                {"name": "a", "has_default": False},
+                {"name": "b", "has_default": False},
+            ],
+        )
     ]
     comparison = {"breaking": [f"REQUIRED_KWONLY_ADDED: {fqname}"]}
     events = build_change_events(comparison, old_sigs, new_sigs)
@@ -158,33 +165,46 @@ def test_generate_fix_candidates_missing_fields():
 
 
 def test_generate_fix_candidates_missing_file():
-    assert generate_fix_candidates({
-        "change_type": "REQUIRED_POSITIONAL_ADDED",
-        "function": "mod:foo",
-        "param_name": "x",
-    }) == []
+    assert (
+        generate_fix_candidates(
+            {
+                "change_type": "REQUIRED_POSITIONAL_ADDED",
+                "function": "mod:foo",
+                "param_name": "x",
+            }
+        )
+        == []
+    )
 
 
 def test_generate_fix_candidates_nonexistent_file():
-    assert generate_fix_candidates({
-        "change_type": "REQUIRED_POSITIONAL_ADDED",
-        "function": "mod:foo",
-        "param_name": "x",
-        "file": "/nonexistent/path.py",
-    }) == []
+    assert (
+        generate_fix_candidates(
+            {
+                "change_type": "REQUIRED_POSITIONAL_ADDED",
+                "function": "mod:foo",
+                "param_name": "x",
+                "file": "/nonexistent/path.py",
+            }
+        )
+        == []
+    )
 
 
 def test_generate_fix_candidates_fallback_text_patch(tmp_path):
     source = tmp_path / "mod.py"
     source.write_text("def bar():\n    return 1\n")
     from impactguard.fix_generation import generate_fix_candidates
-    result = generate_fix_candidates({
-        "change_type": "REQUIRED_POSITIONAL_ADDED",
-        "function": "missing_module:bar",
-        "param_name": "x",
-        "file": str(source),
-        "lineno": 1,
-    })
+
+    result = generate_fix_candidates(
+        {
+            "change_type": "REQUIRED_POSITIONAL_ADDED",
+            "function": "missing_module:bar",
+            "param_name": "x",
+            "file": str(source),
+            "lineno": 1,
+        }
+    )
     assert len(result) == 1
     assert result[0]["type"] == "text_patch"
 
@@ -194,13 +214,16 @@ def test_generate_fix_candidates_non_python_file_skips_cst(tmp_path):
     source = tmp_path / "mod.ts"
     source.write_text("function bar() {\n  return 1;\n}\n")
     from impactguard.fix_generation import generate_fix_candidates
-    result = generate_fix_candidates({
-        "change_type": "REQUIRED_POSITIONAL_ADDED",
-        "function": "mod:bar",
-        "param_name": "x",
-        "file": str(source),
-        "lineno": 1,
-    })
+
+    result = generate_fix_candidates(
+        {
+            "change_type": "REQUIRED_POSITIONAL_ADDED",
+            "function": "mod:bar",
+            "param_name": "x",
+            "file": str(source),
+            "lineno": 1,
+        }
+    )
     assert len(result) == 1
     assert result[0]["type"] == "text_patch"
 
@@ -210,18 +233,17 @@ def test_generate_fix_candidates_non_python_no_lineno_fallback(tmp_path):
     source = tmp_path / "mod.js"
     source.write_text("function bar() { return 1; }\n")
     from impactguard.fix_generation import generate_fix_candidates
-    result = generate_fix_candidates({
-        "change_type": "REQUIRED_POSITIONAL_ADDED",
-        "function": "mod:bar",
-        "param_name": "x",
-        "file": str(source),
-    })
+
+    result = generate_fix_candidates(
+        {
+            "change_type": "REQUIRED_POSITIONAL_ADDED",
+            "function": "mod:bar",
+            "param_name": "x",
+            "file": str(source),
+        }
+    )
     assert len(result) == 1
     assert result[0]["type"] == "text_patch"
-
-
-
-
 
 
 def test_apply_safe_fixes_skips_non_dict(tmp_path):
@@ -232,11 +254,13 @@ def test_apply_safe_fixes_skips_non_dict(tmp_path):
 
 def test_apply_safe_fixes_skips_non_cst_patch(tmp_path):
     item = {
-        "fix_candidates": [{
-            "type": "text_patch",
-            "auto_applicable": True,
-            "file": str(tmp_path / "x.py"),
-        }]
+        "fix_candidates": [
+            {
+                "type": "text_patch",
+                "auto_applicable": True,
+                "file": str(tmp_path / "x.py"),
+            }
+        ]
     }
     result = apply_safe_fixes([item])
     assert result == []
@@ -245,11 +269,13 @@ def test_apply_safe_fixes_skips_non_cst_patch(tmp_path):
 def test_apply_safe_fixes_skips_not_auto_applicable(tmp_path):
     (tmp_path / "x.py").write_text("pass\n")
     item = {
-        "fix_candidates": [{
-            "type": "cst_patch",
-            "auto_applicable": False,
-            "file": str(tmp_path / "x.py"),
-        }]
+        "fix_candidates": [
+            {
+                "type": "cst_patch",
+                "auto_applicable": False,
+                "file": str(tmp_path / "x.py"),
+            }
+        ]
     }
     result = apply_safe_fixes([item])
     assert result == []
@@ -257,11 +283,13 @@ def test_apply_safe_fixes_skips_not_auto_applicable(tmp_path):
 
 def test_apply_safe_fixes_skips_empty_file(tmp_path):
     item = {
-        "fix_candidates": [{
-            "type": "cst_patch",
-            "auto_applicable": True,
-            "file": "",
-        }]
+        "fix_candidates": [
+            {
+                "type": "cst_patch",
+                "auto_applicable": True,
+                "file": "",
+            }
+        ]
     }
     result = apply_safe_fixes([item])
     assert result == []
@@ -272,8 +300,18 @@ def test_apply_safe_fixes_multiple_fixes_skipped(tmp_path):
     f.write_text("pass\n")
     item = {
         "fix_candidates": [
-            {"type": "cst_patch", "auto_applicable": True, "file": str(f), "patch": "updated"},
-            {"type": "cst_patch", "auto_applicable": True, "file": str(f), "patch": "updated2"},
+            {
+                "type": "cst_patch",
+                "auto_applicable": True,
+                "file": str(f),
+                "patch": "updated",
+            },
+            {
+                "type": "cst_patch",
+                "auto_applicable": True,
+                "file": str(f),
+                "patch": "updated2",
+            },
         ]
     }
     result = apply_safe_fixes([item])
@@ -284,12 +322,14 @@ def test_apply_safe_fixes_skips_none_patch(tmp_path):
     f = tmp_path / "x.py"
     f.write_text("pass\n")
     item = {
-        "fix_candidates": [{
-            "type": "cst_patch",
-            "auto_applicable": True,
-            "file": str(f),
-            "patch": None,
-        }]
+        "fix_candidates": [
+            {
+                "type": "cst_patch",
+                "auto_applicable": True,
+                "file": str(f),
+                "patch": None,
+            }
+        ]
     }
     result = apply_safe_fixes([item])
     assert result == []
@@ -299,12 +339,14 @@ def test_apply_safe_fixes_skips_empty_patch(tmp_path):
     f = tmp_path / "x.py"
     f.write_text("pass\n")
     item = {
-        "fix_candidates": [{
-            "type": "cst_patch",
-            "auto_applicable": True,
-            "file": str(f),
-            "patch": "",
-        }]
+        "fix_candidates": [
+            {
+                "type": "cst_patch",
+                "auto_applicable": True,
+                "file": str(f),
+                "patch": "",
+            }
+        ]
     }
     result = apply_safe_fixes([item])
     assert result == []
@@ -312,12 +354,14 @@ def test_apply_safe_fixes_skips_empty_patch(tmp_path):
 
 def test_apply_safe_fixes_skips_nonexistent_file(tmp_path):
     item = {
-        "fix_candidates": [{
-            "type": "cst_patch",
-            "auto_applicable": True,
-            "file": str(tmp_path / "nonexistent.py"),
-            "patch": "updated",
-        }]
+        "fix_candidates": [
+            {
+                "type": "cst_patch",
+                "auto_applicable": True,
+                "file": str(tmp_path / "nonexistent.py"),
+                "patch": "updated",
+            }
+        ]
     }
     result = apply_safe_fixes([item])
     assert result == []
@@ -328,12 +372,14 @@ def test_apply_safe_fixes_skips_non_python_file(tmp_path):
     f = tmp_path / "mod.ts"
     f.write_text("function bar() { return 1; }\n")
     item = {
-        "fix_candidates": [{
-            "type": "cst_patch",
-            "auto_applicable": True,
-            "file": str(f),
-            "patch": "updated_content",
-        }]
+        "fix_candidates": [
+            {
+                "type": "cst_patch",
+                "auto_applicable": True,
+                "file": str(f),
+                "patch": "updated_content",
+            }
+        ]
     }
     result = apply_safe_fixes([item])
     assert result == []

@@ -7,7 +7,6 @@ import pytest
 from impactguard.patch_confidence import (
     _cfg,
     _classify_strict,
-    classify as classify_patch,
     classify_with_factors,
     compute_confidence,
     get_complexity_penalty,
@@ -15,6 +14,9 @@ from impactguard.patch_confidence import (
     get_structural_safety,
     get_target_certainty,
     score,
+)
+from impactguard.patch_confidence import (
+    classify as classify_patch,
 )
 
 
@@ -87,17 +89,23 @@ def test_cfg_exception():
 
 
 def test_get_target_certainty_file_lineno_match():
-    result = get_target_certainty(file_match=True, lineno_match=True, name_only_match=False)
+    result = get_target_certainty(
+        file_match=True, lineno_match=True, name_only_match=False
+    )
     assert result >= 1.0
 
 
 def test_get_target_certainty_name_only():
-    result = get_target_certainty(file_match=False, lineno_match=False, name_only_match=True)
+    result = get_target_certainty(
+        file_match=False, lineno_match=False, name_only_match=True
+    )
     assert result > 0
 
 
 def test_get_target_certainty_no_match():
-    result = get_target_certainty(file_match=False, lineno_match=False, name_only_match=False)
+    result = get_target_certainty(
+        file_match=False, lineno_match=False, name_only_match=False
+    )
     assert result > 0
 
 

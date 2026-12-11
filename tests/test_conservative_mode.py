@@ -246,16 +246,20 @@ class TestPipelineConservative:
         new_dir.mkdir()
 
         old_src = old_dir / "mod.py"
-        old_src.write_text(textwrap.dedent("""\
+        old_src.write_text(
+            textwrap.dedent("""\
             def helper():
                 return 1
-        """))
+        """)
+        )
 
         new_src = new_dir / "mod.py"
-        new_src.write_text(textwrap.dedent("""\
+        new_src.write_text(
+            textwrap.dedent("""\
             def helper(x):
                 return x + 1
-        """))
+        """)
+        )
 
         calls_dir = tmp_path / "calls"
         calls_dir.mkdir()
@@ -285,16 +289,20 @@ class TestPipelineConservative:
         new_dir.mkdir()
 
         old_src = old_dir / "mod.py"
-        old_src.write_text(textwrap.dedent("""\
+        old_src.write_text(
+            textwrap.dedent("""\
             def helper():
                 return 1
-        """))
+        """)
+        )
 
         new_src = new_dir / "mod.py"
-        new_src.write_text(textwrap.dedent("""\
+        new_src.write_text(
+            textwrap.dedent("""\
             def helper(x):
                 return x + 1
-        """))
+        """)
+        )
 
         calls_dir = tmp_path / "calls"
         calls_dir.mkdir()
@@ -324,16 +332,20 @@ class TestPipelineConservative:
         new_dir.mkdir()
 
         old_src = old_dir / "mod.py"
-        old_src.write_text(textwrap.dedent("""\
+        old_src.write_text(
+            textwrap.dedent("""\
             def helper():
                 return 1
-        """))
+        """)
+        )
 
         new_src = new_dir / "mod.py"
-        new_src.write_text(textwrap.dedent("""\
+        new_src.write_text(
+            textwrap.dedent("""\
             def helper(x):
                 return x + 1
-        """))
+        """)
+        )
 
         calls_dir = tmp_path / "calls"
         calls_dir.mkdir()

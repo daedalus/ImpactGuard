@@ -1,0 +1,3 @@
+src/impactguard/__main__.py cmd_extract
+src/impactguard/cache.py _ast_from_json
+src/impactguard/pipeline.py run_pipeline

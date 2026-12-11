@@ -1,9 +1,9 @@
 repos:
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.9.0
+  rev: v0.15.13  # keep equal to ruff in uv.lock, which CI uses
   hooks:
   - id: ruff-format
-  - id: ruff
+  - id: ruff-check
     args:
       - --fix
 
@@ -12,12 +12,6 @@ repos:
   hooks:
   - id: vulture
     args: ["--min-confidence", "90", "--exclude", ".venv", "."]
-- repo: https://github.com/pre-commit/mirrors-mypy
-  rev: v1.13.0
-  hooks:
-  - id: mypy
-    additional_dependencies: [types-PyYAML, libcst>=0.4.0]
-    exclude: ^(examples/|tests/|src/impactguard/__main__\.py)
 - repo: https://github.com/pre-commit/pre-commit-hooks
   rev: v5.0.0
   hooks:
@@ -27,9 +21,16 @@ repos:
   - id: check-added-large-files
 - repo: local
   hooks:
+  # Same baselines as CI (tools/lint_ratchet.sh): only new findings fail.
+  - id: mypy
+    name: mypy (ratchet)
+    entry: tools/lint_ratchet.sh mypy
+    language: system
+    files: ^src/impactguard/.*\.py$
+    pass_filenames: false
   - id: lizard
-    name: lizard - Code Complexity Check
-    entry: lizard src/ -x .venv --languages python --CCN 15 -w
+    name: lizard - Code Complexity Check (ratchet)
+    entry: tools/lint_ratchet.sh lizard
     language: system
     files: ^src/impactguard/.*\.py$
     pass_filenames: false

@@ -1,0 +1,64 @@
+*: pylint cyclic-import: Cyclic import (impactguard._logging -> impactguard.config)
+pylint_django: pylint django-not-available: Django is not available on the PYTHONPATH
+src/impactguard/__init__.py: pyflakes F401: '.decay_model.DecayScore' imported but unused
+src/impactguard/__init__.py: pyflakes F401: '.decay_model.enforce as enforce_decay' imported but unused
+src/impactguard/__init__.py: pyflakes F401: '.decay_model.render_json as render_decay_json' imported but unused
+src/impactguard/__init__.py: pyflakes F401: '.decay_model.render_text as render_decay_text' imported but unused
+src/impactguard/__init__.py: pyflakes F401: '.decay_model.score_change as score_decay' imported but unused
+src/impactguard/__main__.py: mccabe MC0001: cmd_extract is too complex (N)
+src/impactguard/__main__.py: pylint reimported: Reimport 'Path' (imported line N)
+src/impactguard/__main__.py: pylint reimported: Reimport 'json' (imported line N)
+src/impactguard/__main__.py: pylint reimported: Reimport 'os' (imported line N)
+src/impactguard/__main__.py: pylint reimported: Reimport 'sys' (imported line N)
+src/impactguard/__main__.py: pylint subprocess-run-check: 'subprocess.run' used without explicitly defining the value for 'check'.
+src/impactguard/__main__.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/__main__.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/__main__.py: pylint too-many-statements: Too many statements (N/N)
+src/impactguard/_logging.py: pylint protected-access: Access to a protected member _impactguard_managed of a client class
+src/impactguard/_pathutils.py: pylint chained-comparison: Simplify chained comparison between the operands
+src/impactguard/_tla.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/_tla.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/cache.py: pylint not-callable: cls is not callable
+src/impactguard/cache.py: pylint protected-access: Access to a protected member _attributes of a client class
+src/impactguard/call_graph.py: pylint reimported: Reimport 'Path' (imported line N)
+src/impactguard/compare_signatures.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/compare_signatures.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/constraint_check.py: pylint consider-using-in: Consider merging these comparisons with 'in' by using 'zN.unknown in (widening_result, narrowing_result)'. Use a set instead if elements are hashable.
+src/impactguard/constraint_check.py: pylint import-error: Unable to import 'zN'
+src/impactguard/constraint_check.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/constraint_check.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/constraint_check.py: pylint unnecessary-lambda: Lambda may not be necessary
+src/impactguard/decay_model.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/decay_model.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/decay_model.py: pylint unused-argument: Unused argument 'warn_at'
+src/impactguard/extract_signatures.py: pylint cell-var-from-loop: Cell variable fq_file defined in loop
+src/impactguard/extract_signatures.py: pylint cell-var-from-loop: Cell variable source_lines defined in loop
+src/impactguard/extract_signatures.py: pylint too-many-statements: Too many statements (N/N)
+src/impactguard/fix_generation.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/fix_generation.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/impact_analysis.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/impact_analysis.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/languages/go.py: pylint unsubscriptable-object: Value 'name' is unsubscriptable
+src/impactguard/languages/lib/shared.py: pylint protected-access: Access to a protected member _warned of a client class
+src/impactguard/languages/lib/shared.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/languages/lib/shared.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/languages/ruby.py: mccabe MC0001: _extract_with_tree_sitter is too complex (N)
+src/impactguard/languages/ruby.py: pylint cell-var-from-loop: Cell variable fq_file defined in loop
+src/impactguard/languages/ruby.py: pylint cell-var-from-loop: Cell variable funcs defined in loop
+src/impactguard/languages/ruby.py: pylint cell-var-from-loop: Cell variable source defined in loop
+src/impactguard/languages/ruby.py: pylint cell-var-from-loop: Cell variable visit defined in loop
+src/impactguard/languages/rust.py: mccabe MC0001: _extract_with_tree_sitter is too complex (N)
+src/impactguard/languages/rust.py: pylint cell-var-from-loop: Cell variable visit defined in loop
+src/impactguard/languages/rust.py: pylint dangerous-default-value: Dangerous default value funcs (builtins.list) as argument
+src/impactguard/languages/typescript.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/languages/typescript.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/pipeline.py: pylint subprocess-run-check: 'subprocess.run' used without explicitly defining the value for 'check'.
+src/impactguard/pipeline.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/pipeline.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/pipeline.py: pylint too-many-statements: Too many statements (N/N)
+src/impactguard/pipeline.py: pylint unused-argument: Unused argument 'conservative'
+src/impactguard/risk_model.py: pylint too-many-arguments: Too many arguments (N/N)
+src/impactguard/risk_model.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
+src/impactguard/semantic_analysis.py: mccabe MC0001: compare_behavior is too complex (N)
+src/impactguard/semantic_analysis.py: pylint cell-var-from-loop: Cell variable fq_file defined in loop
+src/impactguard/trace_calls_prod.py: pylint unused-argument: Unused argument 'signum'

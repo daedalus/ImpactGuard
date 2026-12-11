@@ -154,6 +154,7 @@ def _load_runtime_data(runtime_path: str) -> tuple[dict[str, int], int]:
         runtime = {}
     scan_max = max(runtime.values()) if runtime else 1
     from .config import get as cfg_get
+
     configured_max: int = cfg_get("risk", "exposure_max_count", 0)
     if configured_max > 0:
         max_count = configured_max

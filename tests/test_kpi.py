@@ -79,6 +79,7 @@ def test_computed_at_is_utc_iso8601():
     assert "T" in ts
     # Should parse without error
     from datetime import datetime
+
     parsed = datetime.fromisoformat(ts)
     assert parsed.tzinfo is not None
 

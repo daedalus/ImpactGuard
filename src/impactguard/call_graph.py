@@ -134,9 +134,7 @@ def _parse_imports_from_source(source: str) -> list[str]:
     return sorted(modules)
 
 
-def _resolve_import_to_file(
-    module_name: str, known_files: set[str]
-) -> list[str]:
+def _resolve_import_to_file(module_name: str, known_files: set[str]) -> list[str]:
     """Try to resolve a dotted module name to one or more file paths.
 
     Searches ``<project_root>`` for candidate files — ``<module>.py``,
@@ -215,7 +213,9 @@ class CallGraphDB:
             if self._closed:
                 raise RuntimeError("CallGraphDB has been closed")
             con = sqlite3.connect(
-                str(self.db_path), check_same_thread=False, timeout=5,
+                str(self.db_path),
+                check_same_thread=False,
+                timeout=5,
             )
             con.row_factory = sqlite3.Row
             con.execute("PRAGMA journal_mode=WAL")
@@ -296,7 +296,9 @@ class CallGraphDB:
                     try:
                         self._index_file_imports(f)
                     except Exception:
-                        _log.warning("Failed to index imports for '%s'", f, exc_info=True)
+                        _log.warning(
+                            "Failed to index imports for '%s'", f, exc_info=True
+                        )
                         con.execute("ROLLBACK TO sp_imports")
                     else:
                         con.execute("RELEASE sp_imports")
@@ -382,7 +384,9 @@ class CallGraphDB:
                     try:
                         self._index_file_imports(f)
                     except Exception:
-                        _log.warning("Failed to sync imports for '%s'", f, exc_info=True)
+                        _log.warning(
+                            "Failed to sync imports for '%s'", f, exc_info=True
+                        )
                         con.execute("ROLLBACK TO sp_sync_imports")
                     else:
                         con.execute("RELEASE sp_sync_imports")
@@ -443,27 +447,21 @@ class CallGraphDB:
     # Queries: call graph
     # ------------------------------------------------------------------
 
-    def get_callers(
-        self, fqname: str, depth: int = 1
-    ) -> dict[str, int]:
+    def get_callers(self, fqname: str, depth: int = 1) -> dict[str, int]:
         """Return direct and transitive callers of *fqname*.
 
         Returns ``{caller_fqname: hop_distance}``.
         """
         return self._bfs_backward(fqname, EDGE_CALLS, depth)
 
-    def get_callees(
-        self, fqname: str, depth: int = 1
-    ) -> dict[str, int]:
+    def get_callees(self, fqname: str, depth: int = 1) -> dict[str, int]:
         """Return direct and transitive callees of *fqname*.
 
         Returns ``{callee_fqname: hop_distance}``.
         """
         return self._bfs_forward(fqname, EDGE_CALLS, depth)
 
-    def get_impact_radius(
-        self, fqnames: list[str], depth: int = 3
-    ) -> dict[str, int]:
+    def get_impact_radius(self, fqnames: list[str], depth: int = 3) -> dict[str, int]:
         """Return all nodes transitively impacted by changes to *fqnames*.
 
         Follows **all** edge kinds (calls, imports, references) except
@@ -496,28 +494,32 @@ class CallGraphDB:
             rows: list = []
             for placeholders, params in self._chunk_frontier(target_fqnames):
                 rows.extend(
-                    self._get_connection().execute(
+                    self._get_connection()
+                    .execute(
                         f"""SELECT source, target, source_file, lineno, col,
                                    args, kwargs, has_starargs, has_kwargs
                             FROM edges
                             WHERE kind = ? AND target IN ({placeholders})""",
                         (EDGE_CALLS, *params),
-                    ).fetchall()
+                    )
+                    .fetchall()
                 )
         else:
-            rows = self._get_connection().execute(
-                """SELECT source, target, source_file, lineno, col,
+            rows = (
+                self._get_connection()
+                .execute(
+                    """SELECT source, target, source_file, lineno, col,
                           args, kwargs, has_starargs, has_kwargs
                    FROM edges WHERE kind = ?""",
-                (EDGE_CALLS,),
-            ).fetchall()
+                    (EDGE_CALLS,),
+                )
+                .fetchall()
+            )
 
         result: list[dict[str, Any]] = []
         for r in rows:
             caller_name = (
-                r["source"].split(":", 1)[-1]
-                if ":" in r["source"]
-                else r["source"]
+                r["source"].split(":", 1)[-1] if ":" in r["source"] else r["source"]
             )
             result.append(
                 {
@@ -534,9 +536,7 @@ class CallGraphDB:
             )
         return result
 
-    def get_affected_tests(
-        self, file_paths: list[str], depth: int = 5
-    ) -> list[str]:
+    def get_affected_tests(self, file_paths: list[str], depth: int = 5) -> list[str]:
         """Return test files transitively importing from any of *file_paths*.
 
         Performs BFS on the ``file_imports`` table (importer → imported),
@@ -562,10 +562,14 @@ class CallGraphDB:
             mtime = int(st.st_mtime)
             size = st.st_size
             rel_path = self._relativize(file_path)
-            row = self._get_connection().execute(
-                "SELECT modified_at, size, content_hash FROM files WHERE path = ?",
-                (rel_path,),
-            ).fetchone()
+            row = (
+                self._get_connection()
+                .execute(
+                    "SELECT modified_at, size, content_hash FROM files WHERE path = ?",
+                    (rel_path,),
+                )
+                .fetchone()
+            )
             if row is None:
                 return True
             if row["modified_at"] != mtime or row["size"] != size:
@@ -653,23 +657,35 @@ class CallGraphDB:
 
     def _resolve_from_same_file(self, rel_path: str, name: str) -> str | None:
         """Resolve *name* within the same file."""
-        row = self._get_connection().execute(
-            "SELECT id FROM nodes WHERE file_path = ? AND name = ?",
-            (rel_path, name),
-        ).fetchone()
+        row = (
+            self._get_connection()
+            .execute(
+                "SELECT id FROM nodes WHERE file_path = ? AND name = ?",
+                (rel_path, name),
+            )
+            .fetchone()
+        )
         return row["id"] if row else None
 
     def _resolve_from_imports(self, rel_path: str, name: str) -> str | None:
         """Resolve *name* by scanning file_imports for matching nodes."""
-        imported = self._get_connection().execute(
-            "SELECT fi.imported FROM file_imports fi WHERE fi.importer = ?",
-            (rel_path,),
-        ).fetchall()
+        imported = (
+            self._get_connection()
+            .execute(
+                "SELECT fi.imported FROM file_imports fi WHERE fi.importer = ?",
+                (rel_path,),
+            )
+            .fetchall()
+        )
         for row in imported:
-            row2 = self._get_connection().execute(
-                "SELECT id FROM nodes WHERE file_path = ? AND name = ?",
-                (row["imported"], name),
-            ).fetchone()
+            row2 = (
+                self._get_connection()
+                .execute(
+                    "SELECT id FROM nodes WHERE file_path = ? AND name = ?",
+                    (row["imported"], name),
+                )
+                .fetchone()
+            )
             if row2:
                 return row2["id"]
         return None
@@ -688,13 +704,15 @@ class CallGraphDB:
             # LIKE '%/...' cannot use the index but is necessary for
             # arbitrary nesting depths.  ``_`` and ``%`` are LIKE
             # wildcards, so escape them in the path.
-            escaped = (
-                cand.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            escaped = cand.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            row = (
+                self._get_connection()
+                .execute(
+                    "SELECT id FROM nodes WHERE (file_path = ? OR file_path LIKE ? ESCAPE '\\') AND name = ?",
+                    (cand, f"%/{escaped}", func_name),
+                )
+                .fetchone()
             )
-            row = self._get_connection().execute(
-                "SELECT id FROM nodes WHERE (file_path = ? OR file_path LIKE ? ESCAPE '\\') AND name = ?",
-                (cand, f"%/{escaped}", func_name),
-            ).fetchone()
             if row:
                 return row["id"]
         return None
@@ -725,7 +743,9 @@ class CallGraphDB:
         try:
             result = analyze_calls(file_path)
         except Exception:
-            _log.debug("analyze_module failed for '%s', trying extract_calls", file_path)
+            _log.debug(
+                "analyze_module failed for '%s', trying extract_calls", file_path
+            )
             result = self._fallback_extract_calls(file_path)
 
         if not result or "calls" not in result:
@@ -734,7 +754,9 @@ class CallGraphDB:
         effective_path = rel_path or file_path
 
         for call in result["calls"]:
-            callee_fqname = self._resolve_call_target(effective_path, call.get("fqname", ""))
+            callee_fqname = self._resolve_call_target(
+                effective_path, call.get("fqname", "")
+            )
             if not callee_fqname:
                 continue
 
@@ -764,9 +786,7 @@ class CallGraphDB:
                 ),
             )
 
-    def _fallback_extract_calls(
-        self, file_path: str
-    ) -> dict[str, Any] | None:
+    def _fallback_extract_calls(self, file_path: str) -> dict[str, Any] | None:
         from pathlib import Path as _Path
 
         from .extract_calls import extract as fallback_extract
@@ -785,9 +805,7 @@ class CallGraphDB:
         known_files.add(file_path)
 
         for mod in module_names:
-            resolved = _resolve_import_to_file(
-                mod, known_files
-            )
+            resolved = _resolve_import_to_file(mod, known_files)
             for target_path in resolved:
                 self._get_connection().execute(
                     "INSERT OR IGNORE INTO file_imports (importer, imported) VALUES (?, ?)",
@@ -795,9 +813,15 @@ class CallGraphDB:
                 )
 
     def _remove_file(self, file_path: str) -> None:
-        self._get_connection().execute("DELETE FROM nodes WHERE file_path = ?", (file_path,))
-        self._get_connection().execute("DELETE FROM edges WHERE source_file = ?", (file_path,))
-        self._get_connection().execute("DELETE FROM file_imports WHERE importer = ?", (file_path,))
+        self._get_connection().execute(
+            "DELETE FROM nodes WHERE file_path = ?", (file_path,)
+        )
+        self._get_connection().execute(
+            "DELETE FROM edges WHERE source_file = ?", (file_path,)
+        )
+        self._get_connection().execute(
+            "DELETE FROM file_imports WHERE importer = ?", (file_path,)
+        )
         self._get_connection().execute("DELETE FROM files WHERE path = ?", (file_path,))
 
     # ------------------------------------------------------------------
@@ -817,15 +841,15 @@ class CallGraphDB:
         chunks: list[tuple[str, tuple]] = []
         for i in range(0, len(values), limit):
             batch = values[i : i + limit]
-            chunks.append((
-                ",".join("?" for _ in batch),
-                tuple(batch),
-            ))
+            chunks.append(
+                (
+                    ",".join("?" for _ in batch),
+                    tuple(batch),
+                )
+            )
         return chunks
 
-    def _bfs_backward(
-        self, start: str, kind: str, depth: int
-    ) -> dict[str, int]:
+    def _bfs_backward(self, start: str, kind: str, depth: int) -> dict[str, int]:
         result: dict[str, int] = {}
         frontier = {start}
         con = self._get_connection()
@@ -846,9 +870,7 @@ class CallGraphDB:
             frontier = seen
         return result
 
-    def _bfs_forward(
-        self, start: str, kind: str, depth: int
-    ) -> dict[str, int]:
+    def _bfs_forward(self, start: str, kind: str, depth: int) -> dict[str, int]:
         result: dict[str, int] = {}
         frontier = {start}
         con = self._get_connection()
@@ -891,9 +913,7 @@ class CallGraphDB:
             frontier = seen
         return result
 
-    def _bfs_dependents(
-        self, file_paths: list[str], depth: int
-    ) -> set[str]:
+    def _bfs_dependents(self, file_paths: list[str], depth: int) -> set[str]:
         result: set[str] = set()
         start_files = set(file_paths)
         frontier = set(start_files)
@@ -937,20 +957,28 @@ class CallGraphDB:
 
     @property
     def node_count(self) -> int:
-        row = self._get_connection().execute("SELECT COUNT(*) AS c FROM nodes").fetchone()
+        row = (
+            self._get_connection().execute("SELECT COUNT(*) AS c FROM nodes").fetchone()
+        )
         return row["c"] if row else 0
 
     @property
     def edge_count(self) -> int:
-        row = self._get_connection().execute("SELECT COUNT(*) AS c FROM edges").fetchone()
+        row = (
+            self._get_connection().execute("SELECT COUNT(*) AS c FROM edges").fetchone()
+        )
         return row["c"] if row else 0
 
     def stats(self) -> dict[str, Any]:
-        dangling = self._get_connection().execute(
-            """SELECT COUNT(*) AS c FROM edges e
+        dangling = (
+            self._get_connection()
+            .execute(
+                """SELECT COUNT(*) AS c FROM edges e
                LEFT JOIN nodes n ON e.target = n.id
                WHERE n.id IS NULL"""
-        ).fetchone()["c"]
+            )
+            .fetchone()["c"]
+        )
 
         if dangling:
             _log.warning(
@@ -963,8 +991,8 @@ class CallGraphDB:
             "nodes": self.node_count,
             "edges": self.edge_count,
             "dangling_edge_targets": dangling,
-            "files": self._get_connection().execute(
-                "SELECT COUNT(*) AS c FROM files"
-            ).fetchone()["c"],
+            "files": self._get_connection()
+            .execute("SELECT COUNT(*) AS c FROM files")
+            .fetchone()["c"],
             "db_path": str(self.db_path),
         }

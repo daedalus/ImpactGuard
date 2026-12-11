@@ -201,10 +201,12 @@ class TestCallGraphBuild:
         from impactguard.call_graph import CallGraphDB
 
         src = tmp_path / "module.py"
-        src.write_text(textwrap.dedent("""\
+        src.write_text(
+            textwrap.dedent("""\
             def hello():
                 return 42
-        """))
+        """)
+        )
 
         cg = CallGraphDB(tmp_path)
         try:
@@ -219,17 +221,21 @@ class TestCallGraphBuild:
         from impactguard.call_graph import CallGraphDB
 
         lib = tmp_path / "lib.py"
-        lib.write_text(textwrap.dedent("""\
+        lib.write_text(
+            textwrap.dedent("""\
             def helper():
                 return 1
-        """))
+        """)
+        )
         main = tmp_path / "main.py"
-        main.write_text(textwrap.dedent("""\
+        main.write_text(
+            textwrap.dedent("""\
             from lib import helper
 
             def run():
                 return helper()
-        """))
+        """)
+        )
 
         cg = CallGraphDB(tmp_path)
         try:
@@ -269,17 +275,21 @@ class TestCallGraphBuild:
         from impactguard.call_graph import CallGraphDB
 
         util = tmp_path / "util.py"
-        util.write_text(textwrap.dedent("""\
+        util.write_text(
+            textwrap.dedent("""\
             def add(a, b):
                 return a + b
-        """))
+        """)
+        )
         calc = tmp_path / "calc.py"
-        calc.write_text(textwrap.dedent("""\
+        calc.write_text(
+            textwrap.dedent("""\
             from util import add
 
             def calculate(x):
                 return add(x, x)
-        """))
+        """)
+        )
 
         cg = CallGraphDB(tmp_path)
         try:
@@ -497,7 +507,9 @@ class TestCallGraphQueries:
         util = tmp_path / "util.py"
         util.write_text("def util_func(): pass\n")
         mid = tmp_path / "mid.py"
-        mid.write_text("from util import util_func\ndef mid_func(): return util_func()\n")
+        mid.write_text(
+            "from util import util_func\ndef mid_func(): return util_func()\n"
+        )
         top = tmp_path / "top.py"
         top.write_text("from mid import mid_func\ndef top_func(): return mid_func()\n")
 
@@ -531,7 +543,9 @@ class TestCallGraphQueries:
         lib = tmp_path / "lib.py"
         lib.write_text("def helper(): pass\n")
         main = tmp_path / "main.py"
-        main.write_text("from lib import helper\ndef run(): return helper()\ndef unused(): return 1\n")
+        main.write_text(
+            "from lib import helper\ndef run(): return helper()\ndef unused(): return 1\n"
+        )
 
         cg = CallGraphDB(tmp_path)
         try:
@@ -564,7 +578,9 @@ class TestCallGraphQueries:
         lib = tmp_path / "lib.py"
         lib.write_text("def helper(): pass\ndef other(): pass\n")
         main = tmp_path / "main.py"
-        main.write_text("from lib import helper, other\ndef run(): return helper() + other()\n")
+        main.write_text(
+            "from lib import helper, other\ndef run(): return helper() + other()\n"
+        )
 
         cg = CallGraphDB(tmp_path)
         try:

@@ -33,9 +33,7 @@ def _print_risk_item(item: dict[str, Any]) -> tuple[bool, bool]:
     func = item.get("function", "unknown")
 
     if risk == "HIGH":
-        _log.warning(
-            "HIGH-risk change detected: %s — %s", func, item.get("change", "")
-        )
+        _log.warning("HIGH-risk change detected: %s — %s", func, item.get("change", ""))
         print(f"🔴 HIGH — {func}")
         print(f"   change: {item.get('change', '')}")
         print(f"   exposure: {item.get('exposure', 0):.2%}")
@@ -45,7 +43,11 @@ def _print_risk_item(item: dict[str, Any]) -> tuple[bool, bool]:
 
     if risk == "UNKNOWN":
         _log.warning("UNKNOWN-risk change: %s — %s", func, item.get("change", ""))
-        reason = "insufficient runtime data" if item.get("confidence", 0) < 0.3 else "below confidence threshold"
+        reason = (
+            "insufficient runtime data"
+            if item.get("confidence", 0) < 0.3
+            else "below confidence threshold"
+        )
         print(f"🟡 UNKNOWN — {func}")
         print(f"   change: {item.get('change', '')}")
         print(f"   reason: {reason}")
@@ -143,17 +145,28 @@ def _print_unknown_warning() -> None:
     print(line, file=sys.stderr)
     print("  ⚠️  UNKNOWN RISK CHANGES DETECTED — NOT BLOCKING", file=sys.stderr)
     print(file=sys.stderr)
-    print("  One or more API changes could not be classified because runtime", file=sys.stderr)
-    print("  data is absent or confidence is below the threshold. These changes", file=sys.stderr)
+    print(
+        "  One or more API changes could not be classified because runtime",
+        file=sys.stderr,
+    )
+    print(
+        "  data is absent or confidence is below the threshold. These changes",
+        file=sys.stderr,
+    )
     print("  may be HIGH risk but have been allowed through.", file=sys.stderr)
     print(file=sys.stderr)
     print("  To block on UNKNOWN, set `block_unknown = true` in", file=sys.stderr)
-    print("  [impactguard.risk] config, or pass --block-unknown on the CLI.", file=sys.stderr)
+    print(
+        "  [impactguard.risk] config, or pass --block-unknown on the CLI.",
+        file=sys.stderr,
+    )
     print(line, file=sys.stderr)
     print()
 
 
-def _print_risk_item_brief(item: dict[str, Any], block_unknown: bool) -> tuple[bool, bool]:
+def _print_risk_item_brief(
+    item: dict[str, Any], block_unknown: bool
+) -> tuple[bool, bool]:
     """Print a single risk item (brief mode) and return (is_high, is_unknown)."""
     risk = item.get("risk", "LOW")
     func = item.get("function", "unknown")
@@ -163,7 +176,11 @@ def _print_risk_item_brief(item: dict[str, Any], block_unknown: bool) -> tuple[b
         return True, False
 
     if risk == "UNKNOWN":
-        reason = "insufficient runtime data" if item.get("confidence", 0) < 0.3 else "below confidence threshold"
+        reason = (
+            "insufficient runtime data"
+            if item.get("confidence", 0) < 0.3
+            else "below confidence threshold"
+        )
         print(f"🟡 UNKNOWN — {func}  ({reason})")
         if block_unknown:
             print(f"   change: {item.get('change', '')}")
@@ -172,9 +189,7 @@ def _print_risk_item_brief(item: dict[str, Any], block_unknown: bool) -> tuple[b
     return False, False
 
 
-@_tla.entry(
-    params={"block_unknown": _BLOCK_UNKNOWN_VALUES}, observe=("block_unknown",)
-)
+@_tla.entry(params={"block_unknown": _BLOCK_UNKNOWN_VALUES}, observe=("block_unknown",))
 def enforce_report(report_path: str, block_unknown: bool | None = None) -> int:
     """Backward-compatible: enforce from pre-generated report JSON.
 

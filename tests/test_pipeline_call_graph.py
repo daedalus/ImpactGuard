@@ -21,32 +21,40 @@ class TestPipelineWithCallGraph:
         new_dir.mkdir()
 
         lib_old = old_dir / "lib.py"
-        lib_old.write_text(textwrap.dedent("""\
+        lib_old.write_text(
+            textwrap.dedent("""\
             def helper(x):
                 return x + 1
-        """))
+        """)
+        )
 
         lib_new = new_dir / "lib.py"
-        lib_new.write_text(textwrap.dedent("""\
+        lib_new.write_text(
+            textwrap.dedent("""\
             def helper(x, y=0):
                 return x + y
-        """))
+        """)
+        )
 
         main_old = old_dir / "main.py"
-        main_old.write_text(textwrap.dedent("""\
+        main_old.write_text(
+            textwrap.dedent("""\
             from lib import helper
 
             def run():
                 return helper(1)
-        """))
+        """)
+        )
 
         main_new = new_dir / "main.py"
-        main_new.write_text(textwrap.dedent("""\
+        main_new.write_text(
+            textwrap.dedent("""\
             from lib import helper
 
             def run():
                 return helper(1, 2)
-        """))
+        """)
+        )
 
         with mock.patch.dict("os.environ", {"SKIP_SIGNATURE_HOOK": "1"}):
             result = quick_check(
@@ -71,30 +79,38 @@ class TestPipelineWithCallGraph:
         new_dir.mkdir()
 
         lib_old = old_dir / "lib.py"
-        lib_old.write_text(textwrap.dedent("""\
+        lib_old.write_text(
+            textwrap.dedent("""\
             def helper():
                 return 1
-        """))
+        """)
+        )
         lib_new = new_dir / "lib.py"
-        lib_new.write_text(textwrap.dedent("""\
+        lib_new.write_text(
+            textwrap.dedent("""\
             def helper():
                 return 42
-        """))
+        """)
+        )
 
         main_old = old_dir / "main.py"
-        main_old.write_text(textwrap.dedent("""\
+        main_old.write_text(
+            textwrap.dedent("""\
             from lib import helper
 
             def run():
                 return helper()
-        """))
+        """)
+        )
         main_new = new_dir / "main.py"
-        main_new.write_text(textwrap.dedent("""\
+        main_new.write_text(
+            textwrap.dedent("""\
             from lib import helper
 
             def run():
                 return helper()
-        """))
+        """)
+        )
 
         old_sigs_dir = tmp_path / "old_sigs"
         new_sigs_dir = tmp_path / "new_sigs"

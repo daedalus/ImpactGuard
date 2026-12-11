@@ -42,7 +42,6 @@ def load_funcs(path: str) -> dict[str, dict[str, Any]]:
     return result
 
 
-
 def load_calls(path: str) -> list[dict[str, Any]]:
     """Load call sites from JSON file."""
     try:
@@ -86,8 +85,7 @@ def build_call_graph(
                 callee = _resolve_target(callee, funcs, dotted) or callee
             if call.get("caller"):
                 caller_identity = (
-                    _resolve_target(caller_identity, funcs, dotted)
-                    or caller_identity
+                    _resolve_target(caller_identity, funcs, dotted) or caller_identity
                 )
         if callee:
             graph.setdefault(callee, set()).add(caller_identity)
@@ -205,9 +203,7 @@ def _resolve_target(
 
     if not matches:
         leaf = "." + target.split(".")[-1]
-        matches = [
-            f for f in funcs if "." in f.split(":")[-1] and f.endswith(leaf)
-        ]
+        matches = [f for f in funcs if "." in f.split(":")[-1] and f.endswith(leaf)]
         if len(matches) == 1:
             return matches[0]
     if len(matches) > 1:
@@ -320,7 +316,6 @@ def _append_transitive_issues(
         )
 
 
-
 # ── Core analysis ─────────────────────────────────────────────────────────────
 
 
@@ -379,9 +374,7 @@ def analyze(
         directly_affected.add(target)
         issues.append(_build_issue(call, target, f, problem, runtime, max_count))
 
-    _append_transitive_issues(
-        issues, directly_affected, calls, transitive_depth, funcs
-    )
+    _append_transitive_issues(issues, directly_affected, calls, transitive_depth, funcs)
 
     _log.debug(
         "Impact analysis complete: %d direct issue(s), %d transitive",

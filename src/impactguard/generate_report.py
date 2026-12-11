@@ -63,7 +63,8 @@ def generate_html(report_data: list[dict[str, Any]]) -> str:
     total = len(report_data)
 
     html: list[str] = []
-    html.append("""<!DOCTYPE html>
+    html.append(
+        """<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -111,8 +112,11 @@ def generate_html(report_data: list[dict[str, Any]]) -> str:
 </head>
 <body>
     <h1>API Risk Report</h1>
-    <p style="color:#666;font-size:13px;margin-top:-8px">Computed at """ + datetime.now(UTC).isoformat() + """ (UTC)</p>
-""")
+    <p style="color:#666;font-size:13px;margin-top:-8px">Computed at """
+        + datetime.now(UTC).isoformat()
+        + """ (UTC)</p>
+"""
+    )
 
     # Summary badges
     html.append('<div class="summary">')
