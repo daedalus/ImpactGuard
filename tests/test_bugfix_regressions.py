@@ -415,3 +415,61 @@ def test_regression_changelog_git_refs_path_unbound(
     changelog = generate_changelog(old_ref=old, new_ref=new)
 
     assert "foo" in changelog
+
+
+def test_regression_changelog_drops_optional_params(tmp_path: Path) -> None:
+    # compare() emits OPTIONAL_KWONLY_ADDED / OPTIONAL_POSITIONAL_ADDED; the
+    # changelog matched "OPTIONAL KWONLY ADDED" (spaces) and dropped them.
+    from impactguard.pipeline import generate_changelog
+
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    old = tmp_path / "a" / "mod.py"
+    new = tmp_path / "b" / "mod.py"
+    old.write_text("def pos(a):\n    return a\n\n\ndef kw(a):\n    return a\n")
+    new.write_text(
+        "def pos(a, b=0):\n    return a\n\n\ndef kw(a, *, c=0):\n    return a\n"
+    )
+
+    changelog = generate_changelog(old_files=[str(old)], new_files=[str(new)])
+
+    assert "### Changed" in changelog
+    assert "`pos`" in changelog
+    assert "`kw`" in changelog
+
+
+def test_regression_load_depth_independent_of_stack(tmp_path: Path) -> None:
+    # load() relied on json.load overflowing to reject deep nesting; with a
+    # larger C stack (Python 3.14, CI runners) it parsed, then repr() of the
+    # entry overflowed. 100 levels parses on any stack and must be rejected.
+    from impactguard.compare_signatures import load
+
+    f = tmp_path / "deep.json"
+    f.write_text("[" * 100 + "]" * 100)
+
+    with pytest.raises(ValueError, match="nesting too deep"):
+        load(str(f))
+
+
+def test_regression_load_accepts_normal_depth(tmp_path: Path) -> None:
+    # Control for the depth limit: a real signature entry is not rejected.
+    from impactguard.compare_signatures import load
+
+    entry = {"fqname": "m.py:f", "positional": [{"name": "a"}], "kwonly": []}
+    f = tmp_path / "ok.json"
+    f.write_text(json.dumps([entry]))
+
+    assert list(load(str(f))) == ["m.py:f"]
+
+
+def test_regression_inmemory_depth_independent_of_stack() -> None:
+    # Same as the file loader: a deep malformed entry is rejected before its
+    # repr() is logged, rather than overflowing on a large-stack interpreter.
+    from impactguard.compare_signatures import _load_signatures
+
+    deep: list[object] = []
+    for _ in range(100):
+        deep = [deep]
+
+    with pytest.raises(ValueError, match="nesting too deep"):
+        _load_signatures([deep])

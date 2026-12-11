@@ -1504,9 +1504,9 @@ def _classify_nonbreaking_item(item: str) -> str | None:
     """Classify a nonbreaking change item by its prefix."""
     if item.startswith("ADDED: "):
         return "added"
-    if item.startswith("OPTIONAL POSITIONAL ADDED: "):
+    if item.startswith("OPTIONAL_POSITIONAL_ADDED: "):
         return "changed_nonbreaking"
-    if item.startswith("OPTIONAL KWONLY ADDED: "):
+    if item.startswith("OPTIONAL_KWONLY_ADDED: "):
         return "changed_nonbreaking"
     return None
 
@@ -1515,9 +1515,9 @@ def _strip_nonbreaking_prefix(item: str, category: str) -> str:
     """Remove the known prefix from a nonbreaking change item."""
     if category == "added":
         return item.replace("ADDED: ", "")
-    if item.startswith("OPTIONAL POSITIONAL ADDED: "):
-        return item.replace("OPTIONAL POSITIONAL ADDED: ", "")
-    return item.replace("OPTIONAL KWONLY ADDED: ", "")
+    if item.startswith("OPTIONAL_POSITIONAL_ADDED: "):
+        return item.replace("OPTIONAL_POSITIONAL_ADDED: ", "")
+    return item.replace("OPTIONAL_KWONLY_ADDED: ", "")
 
 
 def _is_breaking_signature_change(item: str) -> bool:

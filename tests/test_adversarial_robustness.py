@@ -474,6 +474,27 @@ class TestMutationFuzzerFindings:
     def test_parser_overflow_is_syntax_error(self, tmp_path: Path, source: str) -> None:
         from impactguard._ast_cache import cached_ast_parse
 
+        # Python 3.14's parser handles a 20k-term chain without recursing, so
+        # parsing may succeed; if it fails, it must surface as SyntaxError.
+        # test_parser_recursion_overflow forces the overflow on every version.
+        try:
+            cached_ast_parse(source)
+        except SyntaxError as exc:
+            assert "too deeply nested" in str(exc)
+        src = tmp_path / "deep.py"
+        src.write_text(source)
+        py = get_extractor_by_language("python")
+        assert py is not None
+        assert py.extract_calls(src) == []
+
+    def test_parser_recursion_overflow(self, tmp_path: Path) -> None:
+        """A RecursionError from the parser surfaces as SyntaxError.
+
+        200k terms overflow on 3.13 and 3.14 (3.14 copes with 20k).
+        """
+        from impactguard._ast_cache import cached_ast_parse
+
+        source = "x = " + " + ".join(["1"] * 200_000) + "\n"
         with pytest.raises(SyntaxError, match="too deeply nested"):
             cached_ast_parse(source)
         src = tmp_path / "deep.py"

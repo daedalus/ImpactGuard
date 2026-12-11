@@ -793,6 +793,9 @@ class TestFastWalk:
     def test_python_fallback_matches_rust(self):
         import ast
 
+        # The rust backend is the optional `fast` extra (installed in CI's
+        # test-languages job); without it there is nothing to compare against.
+        pytest.importorskip("fast_walk")
         import impactguard._ast_cache as mod
 
         src = "x = 1\ndef f(): pass\nclass C: pass"

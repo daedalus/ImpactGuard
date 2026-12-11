@@ -2,11 +2,38 @@ import json
 import os
 import re
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ._logging import get_logger
 
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
 _log = get_logger(__name__)
+
+# Signature entries are a few levels deep (entry -> params -> param). A
+# malformed entry deeper than this is rejected before it is repr()'d for the
+# warning: repr() recurses, so the outcome would depend on the stack size.
+# Only malformed entries are checked; walking every entry slows load() ~17%.
+_MAX_JSON_DEPTH = 64
+
+
+def _exceeds_depth(data: Any, limit: int) -> bool:
+    """Return True if *data* nests lists/dicts deeper than *limit* (iterative)."""
+    stack: list[tuple[Any, int]] = [(data, 1)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > limit:
+            return True
+        children: Iterable[Any]
+        if isinstance(node, dict):
+            children = node.values()
+        elif isinstance(node, list):
+            children = node
+        else:  # scalar entry, e.g. a malformed `1` or `true`
+            continue
+        stack.extend((c, depth + 1) for c in children if isinstance(c, (list, dict)))
+    return False
 
 
 def load(path: str) -> dict[str, dict[str, Any]]:
@@ -44,6 +71,10 @@ def load(path: str) -> dict[str, dict[str, Any]]:
     for entry in data:
         normalized, problem = _normalize_signature(entry)
         if normalized is None:
+            if _exceeds_depth(entry, _MAX_JSON_DEPTH):
+                raise ValueError(
+                    f"Invalid JSON in signatures file '{path}': nesting too deep"
+                )
             _log.warning(
                 "Signatures file '%s': skipping malformed entry (%s): %.200r",
                 path,
@@ -410,6 +441,8 @@ def _load_signatures(arg: str | list[dict[str, Any]]) -> dict[str, dict[str, Any
     for entry in arg:
         normalized, problem = _normalize_signature(entry)
         if normalized is None:
+            if _exceeds_depth(entry, _MAX_JSON_DEPTH):
+                raise ValueError("In-memory signatures: nesting too deep")
             _log.warning(
                 "In-memory signatures: skipping malformed entry (%s): %.200r",
                 problem,
