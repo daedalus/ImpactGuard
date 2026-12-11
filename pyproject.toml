@@ -38,6 +38,7 @@ lint = [
     "prospector",
     "mypy",
     "vulture",
+    "lizard",
 ]
 languages = [
     "tree-sitter>=0.23,<0.26",
@@ -88,7 +89,7 @@ line-length = 88
 target-version = "py313"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "ANN", "TCH", "N", "C4", "ARG"]
+select = ["E", "F", "W", "I", "UP", "ANN", "TCH", "N", "C4", "ARG", "B", "SIM"]
 ignore = ["E501", "ANN401"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -106,6 +107,58 @@ ignore = ["E501", "ANN401"]
 "src/impactguard/languages/*.py" = ["F821", "N806", "TC003", "F401"]
 "src/impactguard/feedback.py" = ["N806"]
 "src/impactguard/pipeline.py" = ["ARG001", "F823"]
+
+# Ratchet: violations that existed when B and SIM were enabled (and in two
+# files the CI never checked). Merged with per-file-ignores above. Fixing one
+# means deleting it here in the same commit. Never add to this table.
+[tool.ruff.lint.extend-per-file-ignores]
+"src/impactguard/_pathutils.py" = ["SIM103"]
+"src/impactguard/affected_tests.py" = ["SIM110"]
+"src/impactguard/baseline.py" = ["SIM103"]
+"src/impactguard/cache.py" = ["SIM105"]
+"src/impactguard/call_graph.py" = ["SIM102", "SIM110", "SIM115"]
+"src/impactguard/compare_signatures.py" = ["B905", "SIM110"]
+"src/impactguard/decay_model.py" = ["ANN001", "ANN201", "ANN202", "ARG001", "N806"]
+"src/impactguard/extract_signatures.py" = ["B023", "B905"]
+"src/impactguard/languages/csharp.py" = ["SIM102"]
+"src/impactguard/languages/go.py" = ["SIM102"]
+"src/impactguard/languages/java.py" = ["SIM102", "SIM114"]
+"src/impactguard/languages/javascript.py" = ["SIM110"]
+"src/impactguard/languages/kotlin.py" = ["SIM102"]
+"src/impactguard/languages/ruby.py" = ["B023"]
+"src/impactguard/languages/rust.py" = ["SIM114"]
+"src/impactguard/languages/typescript.py" = ["SIM102"]
+"src/impactguard/languages/zig.py" = ["SIM110"]
+"src/impactguard/pipeline.py" = ["SIM103"]
+"src/impactguard/pr_comment.py" = ["ANN201"]
+"src/impactguard/risk_gate.py" = ["SIM108", "SIM110"]
+"src/impactguard/risk_model.py" = ["SIM110"]
+"src/impactguard/runtime_intelligence.py" = ["SIM118"]
+"src/impactguard/semantic_analysis.py" = ["B023"]
+"tests/test_adversarial.py" = ["B017", "SIM117"]
+"tests/test_adversarial_all.py" = ["SIM105", "SIM115"]
+"tests/test_adversarial_generator.py" = ["B905", "SIM105", "SIM115"]
+"tests/test_adversarial_sarif.py" = ["SIM105", "SIM115"]
+"tests/test_adversarial_taxonomy.py" = ["SIM105", "SIM115"]
+"tests/test_bugfix_regressions.py" = ["B018"]
+"tests/test_cache.py" = ["SIM115"]
+"tests/test_cli.py" = ["B004"]
+"tests/test_consolidated.py" = ["SIM105", "SIM115", "SIM117"]
+"tests/test_coverage_boost.py" = ["SIM105", "SIM115"]
+"tests/test_coverage_consolidated.py" = ["SIM105", "SIM115", "SIM117"]
+"tests/test_coverage_misc.py" = ["SIM105", "SIM115", "SIM117"]
+"tests/test_integration.py" = ["SIM105"]
+"tests/test_kpi.py" = ["B007"]
+"tests/test_languages.py" = ["SIM117"]
+"tests/test_misc.py" = ["SIM105", "SIM117"]
+"tests/test_pipeline.py" = ["SIM105"]
+"tests/test_pipeline_diff_commit.py" = ["SIM117"]
+"tests/test_pipeline_uncovered.py" = ["B028"]
+"tests/test_pr_comment.py" = ["B011"]
+"tests/test_quick.py" = ["SIM105"]
+"tests/test_run.py" = ["SIM117"]
+"tests/test_shared.py" = ["SIM117"]
+"tests/test_threading_concurrent_close.py" = ["SIM105"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

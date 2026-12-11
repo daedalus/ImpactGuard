@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Ratchet a linter against .github/<tool>-baseline.txt: findings already in
+# the baseline pass, any other fails. Identity ignores line numbers (and, for
+# prospector, every number), so moving code doesn't trip it.
+# Fixed a finding? Delete its line from the baseline. Never add one.
+#
+# Usage: tools/lint_ratchet.sh {mypy|lizard|prospector}
+# Used by CI (lint job) and pre-commit.
+set -euo pipefail
+
+tool=${1:?usage: $0 mypy|lizard|prospector}
+baseline=".github/$tool-baseline.txt"
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+
+run() { uv run --locked --extra lint "$@"; }
+
+# Exit 1 means "found something"; anything else is a crash.
+case $tool in
+mypy)
+    run mypy src/ >"$tmp/out" || [ $? -eq 1 ]
+    { grep ': error:' "$tmp/out" || true; } \
+        | sed -E 's/^([^:]+):[0-9]+: error: /\1: /; s/ on line [0-9]+/ on line N/g'
+    ;;
+lizard)
+    run lizard --CCN=15 -w src/ >"$tmp/out" || [ $? -eq 1 ]
+    sed -E 's/^([^:]+):[0-9]+: warning: ([^ ]+) has .*/\1 \2/' "$tmp/out"
+    ;;
+prospector)
+    run prospector --output-format json src/ >"$tmp/out" || [ $? -eq 1 ]
+    # json.load fails, and so does the script, if prospector wrote no report.
+    run python -c '
+import json, re, sys
+for m in json.load(open(sys.argv[1]))["messages"]:
+    msg = re.sub(r"[0-9]+", "N", m["message"])
+    loc, src, code = m["location"]["path"], m["source"], m["code"]
+    print(f"{loc}: {src} {code}: {msg}")
+' "$tmp/out"
+    ;;
+*)
+    echo "unknown tool: $tool" >&2
+    exit 2
+    ;;
+esac | sort -u >"$tmp/found"
+
+new=$(comm -23 "$tmp/found" "$baseline")
+fixed=$(comm -13 "$tmp/found" "$baseline")
+if [ -n "$fixed" ]; then
+    echo "Fixed; delete from $baseline:"
+    echo "$fixed"
+fi
+if [ -n "$new" ]; then
+    echo "New $tool findings (not in $baseline):"
+    echo "$new"
+    exit 1
+fi

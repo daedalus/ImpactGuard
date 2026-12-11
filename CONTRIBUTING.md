@@ -28,6 +28,7 @@ All PRs must pass:
 
 - **Ruff** (formatting + linting): `ruff check src/`
 - **MyPy** (strict mode): `mypy --strict src/`
+- **Ratchets**: `tools/lint_ratchet.sh {mypy|lizard|prospector}` fails on findings not in `.github/<tool>-baseline.txt`. Delete fixed entries; never add one. Ruff's equivalent is `[tool.ruff.lint.extend-per-file-ignores]`.
 - **Tests**: `pytest tests/`
 - **Coverage**: ≥80%
 
