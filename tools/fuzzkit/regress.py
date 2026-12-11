@@ -579,6 +579,88 @@ def _reg_malformed_neighbour(
     return check
 
 
+def _nest(rng: random.Random, depth: int) -> Any:
+    """Build a list/dict structure *depth* levels deep, iteratively."""
+    node: Any = rng.choice([0, "x", None, True])
+    for _ in range(depth):
+        node = [node] if rng.random() < 0.5 else {"k": node}
+    return node
+
+
+def _reg_deep_malformed_entry(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """A deeply nested malformed entry is a ValueError, whatever the stack size.
+
+    Session bug: load() relied on json.load overflowing; on a large-stack
+    interpreter it parsed, then repr() of the entry for the warning overflowed.
+    Oracle: past the depth limit both loaders raise ValueError; below it the
+    entry is skipped (control).
+    """
+    from impactguard.compare_signatures import _MAX_JSON_DEPTH
+
+    too_deep = rng.random() < 0.5
+    lo, hi = (_MAX_JSON_DEPTH + 1, 5000) if too_deep else (1, _MAX_JSON_DEPTH - 1)
+    entry = _nest(rng, rng.randint(lo, hi))
+    valid = {
+        "fqname": f"m.py:{_rand_ident(rng)}",
+        "name": "x",
+        "positional": [],
+        "kwonly": [],
+        "vararg": False,
+        "kwarg": False,
+    }
+    data = [valid, entry] if rng.random() < 0.5 else [entry, valid]
+    path = workdir / "deep_entry.json"
+
+    def check() -> str | None:
+        import json
+
+        from impactguard.compare_signatures import _load_signatures, load
+
+        path.write_text(json.dumps(data))
+        for name, call in (
+            ("load", lambda: load(str(path))),
+            ("in-memory", lambda: _load_signatures(data)),
+        ):
+            try:
+                call()
+            except ValueError as exc:
+                if not too_deep:
+                    return f"{name}: rejected a shallow entry: {exc}"
+                continue
+            if too_deep:
+                return f"{name}: accepted an entry deeper than {_MAX_JSON_DEPTH}"
+        return None
+
+    return check
+
+
+def _reg_changelog_optional_param(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """Adding an optional parameter appears in the changelog.
+
+    Session bug: the changelog matched "OPTIONAL KWONLY ADDED" but compare()
+    emits OPTIONAL_KWONLY_ADDED, so these changes were dropped. Oracle: the
+    function is listed under Changed.
+    """
+    name = _rand_ident(rng)
+    extra = rng.choice(["b=0", "*, c=0", "b=None", "*, c=None"])
+    old = workdir / "old" / "mod.py"
+    new = workdir / "new" / "mod.py"
+
+    def check() -> str | None:
+        from impactguard.pipeline import generate_changelog
+
+        old.parent.mkdir(exist_ok=True)
+        new.parent.mkdir(exist_ok=True)
+        old.write_text(f"def {name}(a):\n    return a\n")
+        new.write_text(f"def {name}(a, {extra}):\n    return a\n")
+        text = generate_changelog(old_files=[str(old)], new_files=[str(new)])
+        if "### Changed" not in text or f"`{name}`" not in text:
+            return f"adding `{extra}` to {name} missing from changelog: {text!r}"
+        return None
+
+    return check
+
+
 def _reg_union_reorder(rng: random.Random, _workdir: Path) -> RegressionCheck:
     """Reordering union members must not count as a type change.
 
@@ -749,6 +831,8 @@ REGRESSION_MUTATORS: dict[
     "diff_repeated_file": _reg_diff_repeated_file,
     "malformed_neighbour": _reg_malformed_neighbour,
     "java_regex_run": _reg_java_regex_run,
+    "deep_malformed_entry": _reg_deep_malformed_entry,
+    "changelog_optional_param": _reg_changelog_optional_param,
     # pre-existing regression tests / adversarial generator
     "diff_dash_lines": _reg_diff_dash_lines,
     "adversarial_noise": _reg_adversarial_noise,

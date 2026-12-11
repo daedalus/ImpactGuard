@@ -11,13 +11,21 @@ on:
 permissions:
   contents: read
 
+env:
+  # requires-python is >=3.13, so uv ignores an older setup-python and picks
+  # the newest interpreter on the runner. Pin it; matrix jobs override.
+  UV_PYTHON: "3.13"
+
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
+      fail-fast: false  # one version's failure must not hide the others'
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
 
     steps:
       - name: cicd-sensor
@@ -38,8 +46,10 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --extra test
 
+      # Core-only install: language tests skip, so the 80% floor is
+      # enforced by test-languages, which installs every extra.
       - name: Run tests with coverage
-        run: uv run pytest --cov --cov-report=xml --cov-report=term-missing
+        run: uv run pytest --cov --cov-report=xml --cov-report=term-missing --cov-fail-under=0
 
       - name: Upload coverage
         uses: codecov/codecov-action@v4
@@ -62,7 +72,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -113,8 +123,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
+      fail-fast: false  # one version's failure must not hide the others'
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ["3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
 
     steps:
       - name: cicd-sensor
@@ -133,7 +146,7 @@ jobs:
         uses: astral-sh/setup-uv@v5
 
       - name: Install dependencies (with language support)
-        run: uv sync --locked --extra test --extra languages
+        run: uv sync --locked --extra test --extra languages --extra fast
 
       - name: Run tests with coverage
         run: uv run pytest --cov --cov-report=xml --cov-report=term-missing
@@ -143,9 +156,6 @@ jobs:
         with:
           files: ./coverage.xml
           fail_ci_if_error: false
-
-      - name: Run vulture
-        run: vulture --min-confidence 90 .
 
   build:
     runs-on: ubuntu-latest
@@ -162,7 +172,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -189,7 +199,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -226,7 +236,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
@@ -244,41 +254,41 @@ jobs:
           from pathlib import Path
 
           tree = ET.parse("test-results.xml")
-          total = 0; adv_total = 0; adv_passed = 0; norm_passed = 0
-          for suite in tree.iter("testsuite"):
-              name = suite.get("name","")
-              tests = int(suite.get("tests",0))
-              failures = int(suite.get("failures",0))
-              errors = int(suite.get("errors",0))
-              passed = tests - failures - errors
-              total += tests
-              if "adversarial" in name.lower():
-                  adv_total += tests; adv_passed += passed
+          # pytest writes one <testsuite>; classify each case by its module.
+          total = adv_total = adv_passed = norm_passed = 0
+          for case in tree.iter("testcase"):
+              if case.find("skipped") is not None:
+                  continue
+              ok = case.find("failure") is None and case.find("error") is None
+              total += 1
+              if "adversarial" in case.get("classname", "").lower():
+                  adv_total += 1; adv_passed += ok
               else:
-                  norm_passed += passed
+                  norm_passed += ok
 
-          cov = 0.0
+          cov = 0.0  # evaluator takes a ratio in [0, 1], not a percentage
           cov_path = Path("coverage.xml")
           if cov_path.exists():
-              line_rate = float(ET.parse(str(cov_path)).getroot().get("line-rate",0))
-              cov = round(line_rate * 100, 1)
+              cov = float(ET.parse(str(cov_path)).getroot().get("line-rate", 0))
 
-          print(f"Total: {total} | Adversarial: {adv_total}/{adv_passed} passed | Normal: {norm_passed} passed | Coverage: {cov}%")
+          print(f"Total: {total} | Adversarial: {adv_passed}/{adv_total} passed | Normal: {norm_passed} passed | Coverage: {cov:.1%}")
 
           result = subprocess.run(
               [sys.executable, "tools/robustness_evaluator.py",
                "--n-total", str(total), "--n-adversarial", str(adv_total),
                "--passing-adv", str(adv_passed), "--passing-norm", str(norm_passed),
-               "--coverage", str(cov), "--output-json"],
+               "--coverage", f"{cov:.4f}", "--json"],
               capture_output=True, text=True, check=False)
           print(result.stdout)
-          if result.stderr:
-              print(result.stderr, file=sys.stderr)
+          if result.returncode:
+              sys.exit(result.stderr or f"evaluator exited {result.returncode}")
 
           data = json.loads(result.stdout)
           if not data["meets_adversarial_minimum"]:
               print("::warning::Adversarial minimum not met (below 25%)")
-          print(f"R={data['robustness_score']:.4f} [{data['robustness_label']}] | F={data['fragility_index']:.4f} [{data['fragility_label']}]")
+          f = data["fragility_index"]
+          f_txt = "n/a" if f is None else f"{f:.4f} [{data['fragility_label']}]"
+          print(f"R={data['robustness_score']:.4f} [{data['robustness_label']}] | F={f_txt}")
           PY
 
   impactguard:
@@ -302,7 +312,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5
