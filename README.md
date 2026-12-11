@@ -611,7 +611,7 @@ The hooks use these entry points (automatically configured):
 
 The CI pipeline is defined in `.github/workflows/ci.yml` and executes on all pushes and pull requests targeting the `master` branch. It consists of three parallel jobs:
 
-- **Test Matrix:** Executes `pytest` across Python versions 3.11, 3.12, and 3.13
+- **Test Matrix:** Executes `pytest` on Python 3.13 and 3.14
 - **Static Analysis (Linting):** Runs `ruff`, `prospector`, `opengrep`, `mypy`, `vulture` and `lizard`; mypy, prospector and lizard fail only on findings not in `.github/*-baseline.txt`
 - **Build Verification:** Ensures the package can be successfully built via `twine check`
 
