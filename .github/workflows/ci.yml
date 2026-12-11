@@ -46,8 +46,10 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --extra test
 
+      # Core-only install: language tests skip, so the 80% floor is
+      # enforced by test-languages, which installs every extra.
       - name: Run tests with coverage
-        run: uv run pytest --cov --cov-report=xml --cov-report=term-missing
+        run: uv run pytest --cov --cov-report=xml --cov-report=term-missing --cov-fail-under=0
 
       - name: Upload coverage
         uses: codecov/codecov-action@v4

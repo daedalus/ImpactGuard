@@ -935,10 +935,19 @@ class TestFastWalk:
         src = "\n".join(lines)
         tree = ast.parse(src)
 
-        start = time.perf_counter()
-        for _ in range(100):
-            fast_walk(tree)
-        elapsed = time.perf_counter() - start
+        walks = 100
+        # Relative to stdlib, not wall clock: coverage tracing and slow
+        # runners scale both alike, so a fixed time bound is flaky.
+        max_ratio = 1.5
 
-        # 100 walks of a 500-function module should complete in < 1 second
-        assert elapsed < 1.0, f"fast_walk too slow: {elapsed:.2f}s for 100 walks"
+        def _time(walk) -> float:
+            start = time.perf_counter()
+            for _ in range(walks):
+                walk(tree)
+            return time.perf_counter() - start
+
+        baseline = _time(lambda t: list(ast.walk(t)))
+        elapsed = _time(fast_walk)
+        assert elapsed < baseline * max_ratio, (
+            f"fast_walk too slow: {elapsed:.2f}s vs ast.walk {baseline:.2f}s"
+        )
