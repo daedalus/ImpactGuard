@@ -1615,14 +1615,12 @@ def generate_changelog(
 
     # Get signatures
     if old_ref and new_ref:
-        import tempfile
-
         # Validate git refs
         for ref in [old_ref, new_ref]:
             if not _validate_git_ref(ref):
                 raise ValueError(f"Invalid git reference: '{ref}'")
 
-        with tempfile.TemporaryDirectory() as tmpdir:  # noqa: F823
+        with tempfile.TemporaryDirectory() as tmpdir:
             old_dir = Path(tmpdir) / "old"
             new_dir = Path(tmpdir) / "new"
             old_dir.mkdir()
@@ -1637,9 +1635,6 @@ def generate_changelog(
         raise ValueError("Must provide either git refs or file lists")
 
     # Save to temp files and compare
-    import tempfile
-    from pathlib import Path
-
     with tempfile.TemporaryDirectory() as tmpdir:
         old_path = Path(tmpdir) / "old.json"
         new_path = Path(tmpdir) / "new.json"

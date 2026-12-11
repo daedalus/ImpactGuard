@@ -106,7 +106,7 @@ ignore = ["E501", "ANN401"]
 "src/impactguard/extract_signatures.py" = ["N802"]
 "src/impactguard/languages/*.py" = ["F821", "N806", "TC003", "F401"]
 "src/impactguard/feedback.py" = ["N806"]
-"src/impactguard/pipeline.py" = ["ARG001", "F823"]
+"src/impactguard/pipeline.py" = ["ARG001"]
 
 # Ratchet: violations that existed when B and SIM were enabled (and in two
 # files the CI never checked). Merged with per-file-ignores above. Fixing one

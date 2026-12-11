@@ -1,3 +1,4 @@
+*: pylint cyclic-import: Cyclic import (impactguard._logging -> impactguard.config)
 pylint_django: pylint django-not-available: Django is not available on the PYTHONPATH
 src/impactguard/__init__.py: pyflakes F401: '.decay_model.DecayScore' imported but unused
 src/impactguard/__init__.py: pyflakes F401: '.decay_model.enforce as enforce_decay' imported but unused
@@ -38,7 +39,6 @@ src/impactguard/fix_generation.py: pylint too-many-positional-arguments: Too man
 src/impactguard/impact_analysis.py: pylint too-many-arguments: Too many arguments (N/N)
 src/impactguard/impact_analysis.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
 src/impactguard/languages/go.py: pylint unsubscriptable-object: Value 'name' is unsubscriptable
-src/impactguard/languages/lib/registry.py: pylint cyclic-import: Cyclic import (impactguard._logging -> impactguard.config)
 src/impactguard/languages/lib/shared.py: pylint protected-access: Access to a protected member _warned of a client class
 src/impactguard/languages/lib/shared.py: pylint too-many-arguments: Too many arguments (N/N)
 src/impactguard/languages/lib/shared.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
@@ -52,14 +52,11 @@ src/impactguard/languages/rust.py: pylint cell-var-from-loop: Cell variable visi
 src/impactguard/languages/rust.py: pylint dangerous-default-value: Dangerous default value funcs (builtins.list) as argument
 src/impactguard/languages/typescript.py: pylint too-many-arguments: Too many arguments (N/N)
 src/impactguard/languages/typescript.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
-src/impactguard/pipeline.py: pylint reimported: Reimport 'Path' (imported line N)
-src/impactguard/pipeline.py: pylint reimported: Reimport 'tempfile' (imported line N)
 src/impactguard/pipeline.py: pylint subprocess-run-check: 'subprocess.run' used without explicitly defining the value for 'check'.
 src/impactguard/pipeline.py: pylint too-many-arguments: Too many arguments (N/N)
 src/impactguard/pipeline.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
 src/impactguard/pipeline.py: pylint too-many-statements: Too many statements (N/N)
 src/impactguard/pipeline.py: pylint unused-argument: Unused argument 'conservative'
-src/impactguard/pipeline.py: pylint used-before-assignment: Using variable 'Path' before assignment
 src/impactguard/risk_model.py: pylint too-many-arguments: Too many arguments (N/N)
 src/impactguard/risk_model.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
 src/impactguard/semantic_analysis.py: mccabe MC0001: compare_behavior is too complex (N)

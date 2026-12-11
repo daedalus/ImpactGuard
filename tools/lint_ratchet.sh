@@ -34,6 +34,8 @@ import json, re, sys
 for m in json.load(open(sys.argv[1]))["messages"]:
     msg = re.sub(r"[0-9]+", "N", m["message"])
     loc, src, code = m["location"]["path"], m["source"], m["code"]
+    if code == "cyclic-import":  # pylint reports it on whichever module it visited
+        loc = "*"
     print(f"{loc}: {src} {code}: {msg}")
 ' "$tmp/out"
     ;;

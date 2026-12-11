@@ -199,7 +199,7 @@ jobs:
 
       - name: Run smoke tests (no skips allowed)
         run: |
-          uv run pytest tests/test_reliability_smoke.py -q -rs --junitxml=smoke.xml
+          uv run pytest tests/test_reliability_smoke.py -q -rs --no-cov --junitxml=smoke.xml  # 3 tests: global --cov-fail-under=80 cannot apply
           uv run python - <<'PY'
           import sys
           import xml.etree.ElementTree as ET
@@ -344,26 +344,26 @@ jobs:
             echo "## ImpactGuard analysis summary"
             if [ -f impactguard-output/analysis_summary.json ]; then
               uv run python - <<'PY'
-              import json
-              from pathlib import Path
-              summary = json.loads(Path("impactguard-output/analysis_summary.json").read_text())
-              counters = summary.get("counters", {})
-              print(f"- status: {summary.get('status')}")
-              print(f"- parse_failures: {counters.get('parse_failures', 0)}")
-              print(f"- skipped_files: {counters.get('skipped_files', 0)}")
-              print(f"- unsupported_files: {counters.get('unsupported_files', 0)}")
-              print(f"- call_extraction_failures: {counters.get('call_extraction_failures', 0)}")
-              print(f"- runtime_data_issues: {counters.get('runtime_data_issues', 0)}")
-              print(f"- fqname_collision_risk: {counters.get('fqname_collision_risk', 0)}")
-              runtime = summary.get("runtime", {})
-              print(f"- runtime_state: {runtime.get('state', 'unknown')}")
-              policy = summary.get("policy", {})
-              violations = policy.get("violations", {})
-              print(f"- policy_violations: {len(violations)}")
-              if violations:
-                  for key, detail in violations.items():
-                      print(f"  - {key}: {detail.get('value')} > {detail.get('max_allowed')}")
-              PY
+          import json
+          from pathlib import Path
+          summary = json.loads(Path("impactguard-output/analysis_summary.json").read_text())
+          counters = summary.get("counters", {})
+          print(f"- status: {summary.get('status')}")
+          print(f"- parse_failures: {counters.get('parse_failures', 0)}")
+          print(f"- skipped_files: {counters.get('skipped_files', 0)}")
+          print(f"- unsupported_files: {counters.get('unsupported_files', 0)}")
+          print(f"- call_extraction_failures: {counters.get('call_extraction_failures', 0)}")
+          print(f"- runtime_data_issues: {counters.get('runtime_data_issues', 0)}")
+          print(f"- fqname_collision_risk: {counters.get('fqname_collision_risk', 0)}")
+          runtime = summary.get("runtime", {})
+          print(f"- runtime_state: {runtime.get('state', 'unknown')}")
+          policy = summary.get("policy", {})
+          violations = policy.get("violations", {})
+          print(f"- policy_violations: {len(violations)}")
+          if violations:
+              for key, detail in violations.items():
+                  print(f"  - {key}: {detail.get('value')} > {detail.get('max_allowed')}")
+          PY
             else
               echo "analysis_summary.json missing"
             fi
@@ -371,18 +371,18 @@ jobs:
               echo ""
               echo "### Gate"
               uv run python - <<'PY'
-              import json
-              from pathlib import Path
-              gate = json.loads(Path("impactguard-output/gate_summary.json").read_text())
-              print(f"- blocked: {gate.get('blocked', False)}")
-              print(f"- high: {gate.get('risk', {}).get('high', 0)}")
-              print(f"- unknown: {gate.get('risk', {}).get('unknown', 0)}")
-              reasons = gate.get("reasons", [])
-              if reasons:
-                  print("- reasons:")
-                  for reason in reasons:
-                      print(f"  - {reason}")
-              PY
+          import json
+          from pathlib import Path
+          gate = json.loads(Path("impactguard-output/gate_summary.json").read_text())
+          print(f"- blocked: {gate.get('blocked', False)}")
+          print(f"- high: {gate.get('risk', {}).get('high', 0)}")
+          print(f"- unknown: {gate.get('risk', {}).get('unknown', 0)}")
+          reasons = gate.get("reasons", [])
+          if reasons:
+              print("- reasons:")
+              for reason in reasons:
+                  print(f"  - {reason}")
+          PY
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
