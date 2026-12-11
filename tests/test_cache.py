@@ -941,6 +941,7 @@ class TestFastWalk:
         max_ratio = 1.5
 
         def _time(walk) -> float:
+            """Return seconds taken by ``walks`` runs of *walk* over the tree."""
             start = time.perf_counter()
             for _ in range(walks):
                 walk(tree)
