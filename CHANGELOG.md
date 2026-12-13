@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TLA+ extractor for the guard subsystems (`tools/tla_extract.py`, port of
   fuzzer's): enforce gate, git-hook recursion guard, cache, baseline store
 - SARIF support row to competitor comparison table in README
+- AST scanner for module-level use-before-def (`tools/scan_use_before_def.py`);
+  flags the v0.1.19 `shared.py` `_log` import-time `NameError` bug class
 
 ## [v0.1.11] - 2026-05-29
 

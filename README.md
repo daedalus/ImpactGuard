@@ -37,6 +37,7 @@ It provides a quantitative risk framework to help developers understand the cons
 | Patch Generation | `cst_patch.py`, `patch_generator.py` | Format-preserving automated fixes |
 | Reporting & KPIs | `generate_report.py`, `kpi.py`, `sarif.py` | Static HTML + SARIF v2.1.0 report + KPI dashboard generation |
 | Robustness Evaluation | `tools/robustness_evaluator.py` | Composite robustness score, fragility index, diversity |
+| Static Self-Scan | `tools/scan_use_before_def.py` | AST scan for module-level use-before-def (`NameError` at import) |
 | CLI | `cli.py` | Command-line interface |
 
 ---
@@ -974,6 +975,47 @@ python tools/robustness_evaluator.py --n-total 1054 --n-adversarial 425 \
 
 ============================================================
 ```
+
+---
+
+## Static Self-Scan (`tools/scan_use_before_def.py`)
+
+An AST scanner for one specific import-time failure class: a module-level
+name load that runs before its definition is reached. The shipped v0.1.19
+bug is the model — `languages/lib/shared.py` called `_log.debug(...)` in the
+`import tree_sitter` except-handler at line 74 while `_log =
+logging.getLogger(...)` was defined only at line 194, so the module was
+unimportable whenever `import tree_sitter` failed (`NameError: name '_log'
+is not defined`).
+
+The scanner models ordered import-time execution: top-level statements,
+guards and iterables of compound statements, decorators and defaults of
+`def`/`class`, and the interior bodies of `If`/`Try`/`For`/`While`/`With` in
+source order. Function and class *bodies* are never entered — they run
+after module init, so their loads are safe if the name is defined anywhere
+in the file. Each load is judged against defined-so-far plus builtins;
+comprehension targets and loop/`with` bindings are credited at their
+statement.
+
+It is a flagger of potential bugs, not proof: dynamic injection
+(`getattr`/`eval`), star-imports, `del`, and conditional-definition chains
+are out of scope, so false negatives are possible (over-crediting in
+branches that did not run); false positives are the design target.
+
+**Run:**
+
+```bash
+python tools/scan_use_before_def.py src
+```
+
+**Empirical output (tag `v0.1.19`, the shipped bug):**
+
+```
+src/impactguard/languages/lib/shared.py:74 import-time load before definition: '_log'
+--- 1 finding(s) across 54 file(s)
+```
+
+Current `master` scans clean: 0 findings across 57 files in `src/`.
 
 ---
 
