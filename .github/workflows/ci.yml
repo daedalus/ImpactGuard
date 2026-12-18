@@ -86,8 +86,12 @@ jobs:
       - name: Run ruff
         run: uv run ruff check src/ tests/
 
+      - name: Scan for import-time use-before-def
+        run: python tools/scan_use_before_def.py src tools tests
+
       # Ratchets (tools/lint_ratchet.sh): a finding not in .github/<tool>-baseline.txt
-      # fails. Delete fixed entries from the baseline; never add one.
+      # fails, and so does a linter crash. Delete fixed entries from the baseline;
+      # never add one.
       - name: Run prospector
         run: tools/lint_ratchet.sh prospector
 

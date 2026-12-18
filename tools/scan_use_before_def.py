@@ -27,6 +27,10 @@ This is a flagger of potential bugs, not proof: dynamic injection
 out of scope. False negatives are possible (over-crediting in branches
 that did not run); false positives are the target of the design.
 
+An ``except ... as name`` handler binds ``name`` for its body only (Python
+deletes it afterwards), ``except*`` handlers are walked, and the exit status
+is 1 when anything is flagged, so CI can gate on it.
+
 Usage: scan_use_before_def.py ROOT [ROOT ...]   (ROOT = package dir)
 """
 
@@ -168,11 +172,13 @@ def _head_exprs(st: ast.stmt) -> list[ast.expr]:
     return []
 
 
+_TRY_NODES = (ast.Try, ast.TryStar)
+
+
 def _sub_bodies(st: ast.stmt) -> list[list[ast.stmt]]:
+    # Try bodies scope `except ... as` names: see _walk_try.
     if isinstance(st, ast.If):
         return [st.body, st.orelse]
-    if isinstance(st, ast.Try):
-        return [st.body, *[h.body for h in st.handlers], st.orelse, st.finalbody]
     if isinstance(st, (ast.For, ast.AsyncFor, ast.While)):
         return [st.body, st.orelse]
     if isinstance(st, (ast.With, ast.AsyncWith)):
@@ -199,7 +205,7 @@ def _walk_exec(
         # 1. loads evaluated when the statement starts (guards, iters,
         #    decorators, defaults) -- and, for simple statements, the whole
         #    statement (its RHS, call args, ...) minus lambda interiors.
-        units: list[ast.AST] = _head_exprs(st)
+        units: list[ast.AST] = [*_head_exprs(st)]
         if not isinstance(
             st,
             (
@@ -209,7 +215,7 @@ def _walk_exec(
                 ast.AsyncFor,
                 ast.With,
                 ast.AsyncWith,
-                ast.Try,
+                *_TRY_NODES,
                 ast.FunctionDef,
                 ast.AsyncFunctionDef,
                 ast.ClassDef,
@@ -231,9 +237,31 @@ def _walk_exec(
         # 3. recurse into executable sub-bodies (order: body, handlers,
         #    orelse, finalbody -- matching interpreter reachability order
         #    closely enough for flagging).
+        if isinstance(st, _TRY_NODES):
+            _walk_try(st, defined, path, findings)
+            continue
         for body in _sub_bodies(st):
             if body:
                 _walk_exec(body, defined, path, findings)
+
+
+def _walk_try(
+    st: ast.Try | ast.TryStar, defined: set[str], path: Path, findings: list[str]
+) -> None:
+    # Order: body, handlers, orelse, finalbody. `except E as n` binds n for the
+    # handler only: Python deletes it when the handler ends.
+    _walk_exec(st.body, defined, path, findings)
+    for handler in st.handlers:
+        if handler.type is not None:
+            head: list[ast.stmt] = [ast.Expr(handler.type, lineno=handler.lineno)]
+            _walk_exec(head, defined, path, findings)
+        if handler.name:
+            defined.add(handler.name)
+        _walk_exec(handler.body, defined, path, findings)
+        if handler.name:
+            defined.discard(handler.name)
+    for body in (st.orelse, st.finalbody):
+        _walk_exec(body, defined, path, findings)
 
 
 def scan_file(path: Path) -> list[str]:
@@ -256,7 +284,7 @@ def main() -> int:
                 print(f)
                 total += 1
     print(f"--- {total} finding(s) across {files} file(s)")
-    return 0
+    return 1 if total else 0
 
 
 if __name__ == "__main__":
