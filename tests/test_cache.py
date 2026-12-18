@@ -525,6 +525,45 @@ class TestAstCache:
         assert isinstance(tree, ast.Module)
         assert len(tree.body) == 2
 
+    def test_regression_ast_not_persisted(self, temp_db, monkeypatch):
+        # Encoding a tree to JSON for SQLite, and decoding it in the next
+        # process, cost 3-8x a fresh ast.parse (fuzzer: 17 MB source, 43s).
+        monkeypatch.setenv("IMPACTGUARD_CACHE_PATH", temp_db)
+        import impactguard.cache as cache_mod
+
+        cache_mod._cache = None
+        cached_ast_parse("def persisted_probe():\n    return 1\n")
+        get_cache().close()
+        cache_mod._cache = None
+        con = sqlite3.connect(temp_db)
+        try:
+            rows = con.execute(
+                "SELECT COUNT(*) FROM cache WHERE key LIKE 'ast%'"
+            ).fetchone()
+        finally:
+            con.close()
+        assert rows == (0,)
+
+    def test_cached_ast_parse_reuses_tree(self):
+        # Control: a repeat parse in the same process is served from memory.
+        source = "def reused_probe():\n    return 1\n"
+        assert cached_ast_parse(source) is cached_ast_parse(source)
+
+    def test_falsification_memo_matches_fresh_parse(self):
+        # Distinct sources give distinct trees, positions included.
+        for source in ("x = 1\n", "\n\ny = 2\n"):
+            want = ast.dump(ast.parse(source), include_attributes=True)
+            got = ast.dump(cached_ast_parse(source), include_attributes=True)
+            assert got == want
+
+    def test_adversarial_memo_bounded(self):
+        import impactguard._ast_cache as ast_cache
+
+        for i in range(ast_cache.AST_MEMO_SIZE + 10):
+            cached_ast_parse(f"bounded_probe_{i} = {i}\n")
+        info = ast_cache._parse_memo.cache_info()
+        assert info.currsize <= ast_cache.AST_MEMO_SIZE
+
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Integration: modules actually use cached reads

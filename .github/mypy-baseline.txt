@@ -1,7 +1,6 @@
 src/impactguard/_ast_cache.py: Argument 1 to "append" of "list" has incompatible type "AST"; expected Module  [arg-type]
 src/impactguard/_ast_cache.py: Cannot find implementation or library stub for module named "fast_walk"  [import-not-found]
 src/impactguard/_ast_cache.py: Returning Any from function declared to return "str"  [no-any-return]
-src/impactguard/_ast_cache.py: Returning Any from function declared to return Module  [no-any-return]
 src/impactguard/_ast_cache.py: Unused "type: ignore" comment  [unused-ignore]
 src/impactguard/call_graph.py: Missing type arguments for generic type "list"  [type-arg]
 src/impactguard/call_graph.py: Missing type arguments for generic type "tuple"  [type-arg]
