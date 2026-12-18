@@ -14,7 +14,8 @@ every uncaught exception or unexpectedly slow call:
                    slowness oracles, plus ``regress`` mutators that
                    regenerate every known past bug with random parameters
                    and check metamorphic oracles (e.g. a form feed inside
-                   a comment must not move ignore flags)
+                   a comment must not move ignore flags), including the
+                   tools' own (self-scan handler scope, ratchet crashes)
 
 Usage::
 

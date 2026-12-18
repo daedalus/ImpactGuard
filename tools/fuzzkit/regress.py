@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import copy
 import difflib
+import functools
+import importlib.util
+import os
 import random
+import re
+import stat
+import string
+import subprocess  # nosec B404: runs the repo's own ratchet script
 import sys
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -818,6 +825,153 @@ def _reg_java_regex_run(rng: random.Random, workdir: Path) -> RegressionCheck:
     return check
 
 
+# ── tool regressions (tools/scan_use_before_def.py, tools/lint_ratchet.sh) ──
+
+SCANNER = REPO / "tools" / "scan_use_before_def.py"
+RATCHET = REPO / "tools" / "lint_ratchet.sh"
+_FINDING = re.compile(r":(\d+) import-time load before definition: '(\w+)'")
+
+
+@functools.cache
+def _load_scanner() -> Any:
+    spec = importlib.util.spec_from_file_location("ig_scan_use_before_def", SCANNER)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {SCANNER}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _handler_block(
+    rng: random.Random, name: str, late_type: bool, lines: list[str]
+) -> set[tuple[int, str]]:
+    """Append one try/except block to *lines*; return the findings it implies."""
+    star = rng.choice(("", "*"))
+    etype = "LateError" if late_type else rng.choice(("ValueError", "Exception"))
+    lines += ["try:", "    raise ValueError(1)"]
+    lines.append(f"except{star} {etype} as {name}:")
+    expected = {(len(lines), etype)} if late_type else set()
+    uses = rng.randint(1, 3)  # the name is bound inside its own handler
+    lines += [f"    print({name})"] * uses
+    return expected
+
+
+def _reg_scan_except_scope(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """``except ... as n`` binds n for its handler only.
+
+    Session bug: the scanner credited n for the rest of the module (Python
+    deletes it when the handler ends), skipped ``except*`` handlers and never
+    checked handler types.  Oracle: the exact (line, name) finding set.
+    """
+    lines: list[str] = []
+    expected: set[tuple[int, str]] = set()
+    names = [f"{_rand_ident(rng, 'e')}{i}" for i in range(rng.randint(1, 4))]
+    late = rng.randrange(len(names) + 1)  # == len(names): no late type
+    for i, name in enumerate(names):
+        expected |= _handler_block(rng, name, i == late, lines)
+    for name in names:
+        if rng.random() < 0.5:
+            lines.append(f"print({name})")  # import time, after the handler
+            expected.add((len(lines), name))
+        else:
+            lines += [f"def use_{name}():", f"    return {name}"]
+    lines.append("LateError = ValueError")
+    path = workdir / f"scan_{_rand_ident(rng)}.py"
+
+    def check() -> str | None:
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        found = {
+            (int(m[1]), m[2])
+            for f in _load_scanner().scan_file(path)
+            if (m := _FINDING.search(f))
+        }
+        if found == expected:
+            return None
+        return f"scanner: expected {sorted(expected)}, got {sorted(found)}"
+
+    return check
+
+
+_RATCHET_PATTERNS = {
+    "mypy": "src/m.py:1: error: x  [misc]",
+    "lizard": "src/m.py:1: warning: f has 99 NLOC, 20 CCN",
+    "prospector": '{"messages": []}',
+}
+_RATCHET_CLEAN = {"mypy": "", "lizard": "", "prospector": '{"messages": []}'}
+# `uv run --locked --extra lint <cmd> ...`: $5 is the command
+_UV_STUB = """#!/bin/sh
+if [ "$5" = python ]; then shift 5; exec "{python}" "$@"; fi
+cat "{report}"
+exit "$(cat "{status}")"
+"""
+
+
+def _run_ratchet(project: Path, tool: str, report: str, status: int) -> Any:
+    (project / "report.txt").write_text(report, encoding="utf-8")
+    (project / "status.txt").write_text(str(status), encoding="utf-8")
+    env = {**os.environ, "PATH": f"{project / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+    return subprocess.run(  # nosec B603 B607: fixed argv, stubbed linter
+        ["bash", str(RATCHET), tool],
+        cwd=project,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _ratchet_project(workdir: Path, tool: str) -> Path:
+    project = workdir / f"ratchet_{tool}"
+    (project / ".github").mkdir(parents=True, exist_ok=True)
+    (project / ".github" / f"{tool}-baseline.txt").write_text("", encoding="utf-8")
+    (project / "bin").mkdir(exist_ok=True)
+    stub = project / "bin" / "uv"
+    stub.write_text(
+        _UV_STUB.format(
+            python=sys.executable,
+            report=project / "report.txt",
+            status=project / "status.txt",
+        ),
+        encoding="utf-8",
+    )
+    stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
+    return project
+
+
+def _crash_report(rng: random.Random, status: int, tool: str) -> str:
+    """Return linter output for a crash: no finding when the status is 1."""
+    junk = "".join(rng.choice(string.ascii_letters + " \n") for _ in range(80))
+    report = "Traceback (most recent call last):\n" + junk + "\n"
+    if status != 1 and rng.random() < 0.5:
+        report += _RATCHET_PATTERNS[tool] + "\n"  # findings, then a crash
+    return report
+
+
+def _reg_ratchet_crash(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """A linter crash must fail the ratchet, not pass as "no findings".
+
+    Session bug: lint_ratchet.sh read any non-zero linter exit as findings, so
+    a traceback (exit 1) with no finding passed.  Oracle: a clean run (exit 0,
+    empty report) passes first, as a control; the crash then fails with
+    "crashed".
+    """
+    tool = rng.choice(sorted(_RATCHET_PATTERNS))
+    status = rng.choice((1, rng.randint(2, 255)))
+    report = _crash_report(rng, status, tool)
+
+    def check() -> str | None:
+        project = _ratchet_project(workdir, tool)
+        clean = _run_ratchet(project, tool, _RATCHET_CLEAN[tool], 0)
+        if clean.returncode != 0:
+            return f"ratchet {tool}: clean run failed: {clean.stderr[:200]}"
+        run = _run_ratchet(project, tool, report, status)
+        if run.returncode != 0 and "crashed" in run.stderr:
+            return None
+        return f"ratchet {tool}: crash (exit {status}) passed as rc={run.returncode}"
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[
     str, Callable[[random.Random, Path], RegressionCheck | None]
 ] = {
@@ -833,6 +987,8 @@ REGRESSION_MUTATORS: dict[
     "java_regex_run": _reg_java_regex_run,
     "deep_malformed_entry": _reg_deep_malformed_entry,
     "changelog_optional_param": _reg_changelog_optional_param,
+    "scan_except_scope": _reg_scan_except_scope,
+    "ratchet_crash": _reg_ratchet_crash,
     # pre-existing regression tests / adversarial generator
     "diff_dash_lines": _reg_diff_dash_lines,
     "adversarial_noise": _reg_adversarial_noise,

@@ -7,9 +7,11 @@ tool, silently dropped a breaking change, or degraded badly on large input.
 from __future__ import annotations
 
 import copy
+import importlib
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -565,3 +567,45 @@ class TestMutationFuzzerFindings:
             if ln.startswith("  mutate") and ":slow" not in ln
         ]
         assert crash_lines == [], report
+
+
+class TestToolRegressionMutators:
+    """Fuzz mutators for the tools' bugs: scanner handler scope, ratchet crash."""
+
+    NAMES = ("scan_except_scope", "ratchet_crash")
+    SEEDS = range(6)
+
+    @pytest.fixture
+    def regress(self, monkeypatch: pytest.MonkeyPatch) -> Any:
+        tools = Path(__file__).resolve().parent.parent / "tools"
+        monkeypatch.syspath_prepend(str(tools))
+        return importlib.import_module("fuzzkit.regress")
+
+    @pytest.mark.parametrize("name", NAMES)
+    def test_regression_tool_mutators_pass(
+        self, regress: Any, name: str, tmp_path: Path
+    ) -> None:
+        for seed in self.SEEDS:
+            assert regress._run_regression(name, seed, tmp_path) is None, seed
+
+    def test_falsification_silent_scanner_caught(
+        self, regress: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # A scanner that misses every finding must fail the oracle.
+        silent = SimpleNamespace(scan_file=lambda _path: [])
+        monkeypatch.setattr(regress, "_load_scanner", lambda: silent)
+        problems = [
+            regress._run_regression("scan_except_scope", seed, tmp_path)
+            for seed in self.SEEDS
+        ]
+        assert all(problems), problems
+
+    def test_adversarial_passing_ratchet_caught(
+        self, regress: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # The pre-fix ratchet read a crash as "no findings" and exited 0.
+        fake = tmp_path / "always_ok.sh"
+        fake.write_text("exit 0\n", encoding="utf-8")
+        monkeypatch.setattr(regress, "RATCHET", fake)
+        problem = regress._run_regression("ratchet_crash", 0, tmp_path)
+        assert problem is not None and "crash" in problem
