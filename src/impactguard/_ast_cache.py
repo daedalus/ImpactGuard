@@ -4,9 +4,12 @@ These wrappers provide transparent, best-effort caching via
 :mod:`impactguard.cache` so that repeated analysis runs over the same
 files are significantly faster.
 
+Parsed trees are memoised in-process only (:func:`cached_ast_parse`):
+encoding a tree for SQLite and decoding it in a later run both cost several
+times a fresh ``ast.parse``.
+
 Internal cache keys
 -------------------
-* ``ast:<sha256(source)>`` — pickled ``ast.Module`` trees.
 * ``file:<resolved_path>:<size>:<mtime_ns>`` — cached ``Path.read_text()``
   results.  Deriving the key from mtime + size means a modified file
   automatically gets a new cache entry without invalidation logic.
@@ -15,11 +18,14 @@ Internal cache keys
 from __future__ import annotations
 
 import ast
-import hashlib
+import functools
 import logging
 from pathlib import Path
 
 _log = logging.getLogger(__name__)
+
+# Trees kept per process; bounds memory on large repositories.
+AST_MEMO_SIZE = 1024
 
 # Try to import the Rust fast-walk extension; fall back to pure Python.
 try:
@@ -101,24 +107,19 @@ def _py_fast_walk(tree: ast.Module) -> list[ast.AST]:
 
 
 def cached_ast_parse(source: str) -> ast.Module:
-    """Parse *source* into an AST, caching the result.
+    """Parse *source* into an AST, memoised per process.
 
-    The cache key is ``ast3:<sha256(source)>`` so repeatedly parsing the
-    same source (across runs) reuses the cached AST tree.  The version
-    suffix orphans entries written by earlier versions: ``ast.dump()``
-    serialisation (broken round-trips) and ``ast.unparse()`` serialisation
-    (lost line numbers).
+    Repeat parses of the same source in one run (signatures, calls, class
+    hierarchy) share one tree; callers must not mutate it.  Trees are not
+    persisted: a JSON round-trip through SQLite is slower than parsing.
     """
-    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
-    key = f"ast3:{digest}"
-    from .cache import get_cache
+    return _parse_memo(source)
 
-    cache = get_cache()
-    result = cache.get(key)
-    if result is not None:
-        return result
+
+@functools.lru_cache(maxsize=AST_MEMO_SIZE)
+def _parse_memo(source: str) -> ast.Module:
     try:
-        tree = ast.parse(source)
+        return ast.parse(source)
     except (MemoryError, RecursionError) as exc:
         # On pathologically nested source CPython's parser raises
         # MemoryError ("Parser stack overflowed - Python source too complex
@@ -128,5 +129,3 @@ def cached_ast_parse(source: str) -> ast.Module:
         if isinstance(exc, MemoryError) and "too complex" not in str(exc):
             raise
         raise SyntaxError(f"source too deeply nested to parse: {exc}") from exc
-    cache.set(key, tree)
-    return tree

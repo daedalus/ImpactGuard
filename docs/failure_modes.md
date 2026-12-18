@@ -55,7 +55,7 @@ ImpactGuard is a multi-language API impact analyzer. The previous audit identifi
 | Detectability | 2 — Hard |
 | **Priority** | **6** |
 
-**Description:** `cache.py:203` uses `pickle.loads()` to deserialize cached AST trees. If an attacker can write to the cache database, they could inject malicious pickled objects.
+**Description:** `cache.py:203` uses `pickle.loads()` to deserialize cached values that are not JSON (AST trees are no longer persisted). If an attacker can write to the cache database, they could inject malicious pickled objects.
 
 **Current Mitigation:** Cache DB is in user's home directory (`~/.cache/impactguard/`). Concurrent access is limited. The pickle payload is base64-encoded JSON with a `_t` type discriminator.
 
