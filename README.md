@@ -1015,7 +1015,9 @@ src/impactguard/languages/lib/shared.py:74 import-time load before definition: '
 --- 1 finding(s) across 54 file(s)
 ```
 
-Current `master` scans clean: 0 findings across 57 files in `src/`.
+Exit status is 1 when anything is flagged; CI runs it on `src tools tests`.
+An `except ... as name` handler binds `name` for its body only (Python
+deletes it afterwards), and `except*` handlers are walked.
 
 ---
 
