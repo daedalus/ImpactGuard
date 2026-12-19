@@ -377,29 +377,6 @@ def test_extract_group_error_no_stats():
     assert result == []
 
 
-def test_extract_group_fallback_warning():
-    import warnings
-
-    from impactguard.pipeline import _extract_group
-
-    extractor = MagicMock()
-    extractor.language = "mylang"
-
-    def _extract(files, _base_path=None, **kw):
-        warnings.warn("regex-based fallback activated")
-        return [{"fqname": "test", "name": "test", "file": "f.py"}]
-
-    extractor.extract_signatures.side_effect = _extract
-
-    stats: dict[str, int] = {}
-    events: list[dict] = []
-
-    result = _extract_group(extractor, ["f.py"], None, False, stats, events)
-    assert len(result) == 1
-    assert stats.get("fallback_used", 0) == 1
-    assert events[0]["kind"] == "fallback_used"
-
-
 def test_extract_group_strict_support_check_error():
     from impactguard.pipeline import _extract_group
 
@@ -471,36 +448,6 @@ def test_extract_python_calls_fallback_and_extract_fail():
 
     assert stats["parse_failures"] == 1
     assert stats["call_extraction_failures"] == 1
-
-
-def test_extract_non_python_calls_warning():
-    import warnings
-
-    from impactguard.pipeline import _extract_non_python_calls
-
-    extractor = MagicMock()
-
-    def _extract_calls_with_warning(path):
-        warnings.warn("regex-based fallback activated")
-        return []
-
-    extractor.extract_calls.side_effect = _extract_calls_with_warning
-
-    all_calls: list[dict] = []
-    stats: dict[str, int] = {"fallback_used": 0}
-    events: list[dict] = []
-
-    _extract_non_python_calls(
-        "test.py",
-        extractor=extractor,
-        all_calls=all_calls,
-        stats=stats,
-        events=events,
-    )
-
-    assert stats["fallback_used"] == 1
-    assert len(events) == 1
-    assert events[0]["kind"] == "fallback_used"
 
 
 def test_extract_non_python_calls_exception():

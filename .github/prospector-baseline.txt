@@ -39,7 +39,6 @@ src/impactguard/fix_generation.py: pylint too-many-positional-arguments: Too man
 src/impactguard/impact_analysis.py: pylint too-many-arguments: Too many arguments (N/N)
 src/impactguard/impact_analysis.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
 src/impactguard/languages/go.py: pylint unsubscriptable-object: Value 'name' is unsubscriptable
-src/impactguard/languages/lib/shared.py: pylint protected-access: Access to a protected member _warned of a client class
 src/impactguard/languages/lib/shared.py: pylint too-many-arguments: Too many arguments (N/N)
 src/impactguard/languages/lib/shared.py: pylint too-many-positional-arguments: Too many positional arguments (N/N)
 src/impactguard/languages/ruby.py: mccabe MC0001: _extract_with_tree_sitter is too complex (N)

@@ -8,7 +8,6 @@ from .registry import (
     register,
 )
 from .shared import (
-    call_re,
     child_of_type,
     extract_calls_with_tree_sitter,
     has_ignore_comment,
@@ -17,7 +16,6 @@ from .shared import (
     make_signature_dict,
     node_text,
     register_extractor,
-    warn_if_no_tree_sitter,
 )
 
 __all__ = [
@@ -26,7 +24,6 @@ __all__ = [
     "get_extractor",
     "get_extractor_by_language",
     "list_extensions",
-    "call_re",
     "child_of_type",
     "extract_calls_with_tree_sitter",
     "has_ignore_comment",
@@ -35,5 +32,4 @@ __all__ = [
     "make_signature_dict",
     "node_text",
     "register_extractor",
-    "warn_if_no_tree_sitter",
 ]

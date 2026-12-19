@@ -52,7 +52,7 @@ ImpactGuard is a multi-language API impact analyzer (Python, TypeScript, JS, Jav
 | File | Purpose |
 |------|---------|
 | `src/impactguard/extract_signatures.py` | Python signature extraction (stdlib `ast`) |
-| `src/impactguard/languages/*.py` | 14 language extractors (tree-sitter + regex fallback) |
+| `src/impactguard/languages/*.py` | 14 language extractors (tree-sitter) |
 | `src/impactguard/languages/lib/shared.py` | Shared helpers: `has_ignore_comment_fallback`, `has_ignore_comment`, `node_text`, `child_of_type` |
 | `src/impactguard/compare_signatures.py` | Semantic diff: breaking/non-breaking/suppressed classification |
 | `src/impactguard/impact_analysis.py` | Call-site impact + transitive BFS tracking |

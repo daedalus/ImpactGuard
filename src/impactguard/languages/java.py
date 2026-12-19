@@ -2,55 +2,31 @@
 
 Provides signature and call-site extraction for Java (``.java``) source files.
 
-Two extraction backends are supported:
-
-* **tree-sitter** (preferred) — accurate AST-based extraction.  Requires the
-  optional ``tree-sitter`` and ``tree-sitter-java`` packages::
-
-      pip install "impactguard[languages]"
-
-* **Regex fallback** — lightweight extraction that covers the most common
-  patterns without any extra dependencies.  Emits a ``UserWarning`` on first
-  use so callers know they are getting best-effort results.
-
-The tree-sitter backend is used automatically whenever the packages are
-available at import time.
+Extraction uses tree-sitter (``tree-sitter-java``).
 """
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
+import tree_sitter_java as _java_lang
+from tree_sitter import Language as _JavaLanguage
+
 from .lib.shared import (
-    call_re,
     child_of_type,
-    dedupe_signatures_by_fqname,
     extract_calls_with_tree_sitter,
     has_ignore_comment,
-    has_ignore_comment_fallback,
-    log_regex_extraction,
-    make_call_dict,
-    make_line_lookup,
     make_parser,
     make_signature_dict,
     node_text,
     register_extractor,
     split_pipe_union_members,
-    warn_if_no_tree_sitter,
 )
 
-# ── Optional tree-sitter dependency ──────────────────────────────────────────
+# ── Tree-sitter grammar ───────────────────────────────────────────────────────
 
-try:
-    import tree_sitter_java as _java_lang
-    from tree_sitter import Language as _JavaLanguage
-
-    _JAVA_LANGUAGE = _JavaLanguage(_java_lang.language())
-    _TREE_SITTER_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    _TREE_SITTER_AVAILABLE = False
+_JAVA_LANGUAGE = _JavaLanguage(_java_lang.language())
 
 
 # ── Tree-sitter helpers ───────────────────────────────────────────────────────
@@ -260,171 +236,11 @@ def _extract_calls_with_tree_sitter(path: Path) -> list[dict[str, Any]]:
     )
 
 
-# ── Regex fallback ────────────────────────────────────────────────────────────
-
-_MODIFIERS = (
-    "public",
-    "private",
-    "protected",
-    "static",
-    "final",
-    "abstract",
-    "synchronized",
-    "native",
-    "default",
-    "strictfp",
-)
-# Longest generic argument list (``<...>``) a return type may carry.
-_MAX_GENERIC_LEN = 256
-
-# Matches Java method declarations (simplified).  Linear-time by design: a
-# match cannot start mid-identifier, modifiers are capped at one per keyword,
-# and whitespace/commas are allowed only inside a bounded ``<...>``.
-_METHOD_RE = re.compile(
-    r"(?<![\w.\[\]])"
-    rf"(?:(?:{'|'.join(_MODIFIERS)})\s+){{0,{len(_MODIFIERS)}}}"
-    r"(?P<return>\w[\w.\[\]]*"
-    rf"(?:<[\w.<>\[\],\s]{{0,{_MAX_GENERIC_LEN}}}>[\w.\[\]]*)?)\s+"
-    r"(?P<name>\w+)\s*"
-    r"\((?P<params>[^)]*)\)\s*"
-    r"(?:throws\s+[\w,\s]+)?\s*[{;]",
-    re.MULTILINE,
-)
-
-
-def _parse_java_params_regex(params_str: str) -> tuple[list[dict[str, Any]], bool]:
-    """Parse a Java parameter string into positional args and vararg flag."""
-    positional: list[dict[str, Any]] = []
-    has_vararg = False
-
-    params_str = params_str.strip()
-    if not params_str:
-        return positional, has_vararg
-
-    for part in params_str.split(","):
-        part = part.strip()
-        if not part:
-            continue
-        if "..." in part:
-            has_vararg = True
-            continue
-        tokens = part.split()
-        if len(tokens) >= 2:
-            name = tokens[-1].lstrip("@")
-            type_ = " ".join(tokens[:-1])
-            positional.append({"name": name, "has_default": False, "type": type_})
-        else:
-            positional.append({"name": part, "has_default": False, "type": None})
-
-    return positional, has_vararg
-
-
-def _extract_with_regex(
-    files: list[str],
-    _base_path: str | None = None,
-) -> list[dict[str, Any]]:
-    """Best-effort Java signature extraction using regular expressions."""
-    all_funcs: list[dict[str, Any]] = []
-    _KEYWORDS = {
-        "if",
-        "while",
-        "for",
-        "switch",
-        "catch",
-        "try",
-        "do",
-        "else",
-        "return",
-        "new",
-        "void",
-    }
-
-    for f in files:
-        path = Path(f)
-        try:
-            source = path.read_text(encoding="utf-8", errors="replace")
-            line_of = make_line_lookup(source)
-        except OSError:
-            continue
-
-        fq_file = path.name
-        # split("\n") (not splitlines()) so indices match the "\n"-counted
-        # line numbers below even when the file contains form feeds etc.
-        lines = source.split("\n")
-
-        for m in _METHOD_RE.finditer(source):
-            name = m.group("name")
-            if name in _KEYWORDS:
-                continue
-            return_type: str | None = m.group("return").strip() or None
-            params_str = m.group("params") or ""
-            lineno = line_of(m.start())
-            positional, has_vararg = _parse_java_params_regex(params_str)
-            fqname = f"{fq_file}:{name}"
-
-            # Check if function has public modifier
-            modifiers = m.group(0).split()
-            is_public = "public" in modifiers
-
-            all_funcs.append(
-                make_signature_dict(
-                    fqname=fqname,
-                    display_name=name,
-                    file=fq_file,
-                    lineno=lineno,
-                    end_lineno=lineno,
-                    positional=positional,
-                    has_vararg=has_vararg,
-                    class_name=None,
-                    return_type=return_type,
-                    is_async=False,
-                    ignored=has_ignore_comment_fallback(lines, lineno),
-                    exported=is_public,
-                )
-            )
-
-    return dedupe_signatures_by_fqname(all_funcs)
-
-
-def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
-    """Best-effort Java call-site extraction using regular expressions."""
-    try:
-        source = path.read_text(encoding="utf-8", errors="replace")
-        line_of = make_line_lookup(source)
-    except OSError:
-        return []
-
-    calls: list[dict[str, Any]] = []
-    _KEYWORDS = {"if", "while", "for", "switch", "catch"}
-    for m in call_re.finditer(source):
-        name = m.group("name")
-        if name in _KEYWORDS:
-            continue
-        args_str = m.group("args").strip()
-        arg_count = (
-            len([a for a in args_str.split(",") if a.strip()]) if args_str else 0
-        )
-        lineno = line_of(m.start())
-        calls.append(
-            make_call_dict(
-                name=name,
-                lineno=lineno,
-                arg_count=arg_count,
-                file=str(path),
-            )
-        )
-    return calls
-
-
 # ── Public extractor class ────────────────────────────────────────────────────
 
 
 class JavaExtractor:
-    """Language extractor for Java (``.java``) files.
-
-    Uses tree-sitter for accurate AST-based extraction when available,
-    otherwise falls back to regex-based extraction with a ``UserWarning``.
-    """
+    """Language extractor for Java (``.java``) files."""
 
     language: str = "java"
     extensions: list[str] = [".java"]
@@ -435,19 +251,11 @@ class JavaExtractor:
         _base_path: str | None = None,
     ) -> list[dict[str, Any]]:
         """Extract signatures from Java files."""
-        if _TREE_SITTER_AVAILABLE:
-            return _extract_with_tree_sitter(files, _base_path)
-        warn_if_no_tree_sitter(self, "Java", "tree-sitter-java")
-        result = _extract_with_regex(files, _base_path)
-        log_regex_extraction("Java", files, result)
-        return result
+        return _extract_with_tree_sitter(files, _base_path)
 
     def extract_calls(self, path: Path) -> list[dict[str, Any]]:
         """Extract call sites from a Java file."""
-        if _TREE_SITTER_AVAILABLE:
-            return _extract_calls_with_tree_sitter(path)
-        warn_if_no_tree_sitter(self, "Java", "tree-sitter-java")
-        return _extract_calls_with_regex(path)
+        return _extract_calls_with_tree_sitter(path)
 
     def parse_union_members(self, type_str: str) -> frozenset[str]:
         """Parse a Java type string into member types.

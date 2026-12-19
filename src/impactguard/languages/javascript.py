@@ -3,53 +3,31 @@
 Provides signature and call-site extraction for JavaScript (``.js``, ``.mjs``,
 ``.cjs``) source files.
 
-Two extraction backends are supported:
-
-* **tree-sitter** (preferred) — accurate AST-based extraction.  Requires the
-  optional ``tree-sitter`` and ``tree-sitter-javascript`` packages::
-
-      pip install "impactguard[languages]"
-
-* **Regex fallback** — lightweight extraction that covers the most common
-  patterns without any extra dependencies.  Emits a ``UserWarning`` on first
-  use so callers know they are getting best-effort results.
-
-The tree-sitter backend is used automatically whenever the packages are
-available at import time.
+Extraction uses tree-sitter (``tree-sitter-javascript``).
 """
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
+import tree_sitter_javascript as _js_lang
+from tree_sitter import Language as _JsLanguage
+
 from .lib.shared import (
     child_of_type,
-    dedupe_signatures_by_fqname,
     extract_calls_with_tree_sitter,
     has_ignore_comment,
-    has_ignore_comment_fallback,
     iter_preorder,
-    log_regex_extraction,
-    make_line_lookup,
     make_parser,
     node_text,
     register_extractor,
     split_pipe_union_members,
-    warn_if_no_tree_sitter,
 )
 
-# ── Optional tree-sitter dependency ──────────────────────────────────────────
+# ── Tree-sitter grammar ───────────────────────────────────────────────────────
 
-try:
-    import tree_sitter_javascript as _js_lang
-    from tree_sitter import Language as _JsLanguage
-
-    _JS_LANGUAGE = _JsLanguage(_js_lang.language())
-    _TREE_SITTER_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    _TREE_SITTER_AVAILABLE = False
+_JS_LANGUAGE = _JsLanguage(_js_lang.language())
 
 
 # ── Tree-sitter helpers ───────────────────────────────────────────────────────
@@ -237,178 +215,11 @@ def _extract_calls_with_tree_sitter(path: Path) -> list[dict[str, Any]]:
     )
 
 
-# ── Regex fallback ────────────────────────────────────────────────────────────
-
-_FUNC_RE = re.compile(
-    r"(?:export\s+)?(?P<async>async\s+)?function\s+(?P<name>\w+)\s*\((?P<params>[^)]*)\)",
-    re.MULTILINE,
-)
-
-_ARROW_RE = re.compile(
-    r"(?:export\s+)?(?:const|let|var)\s+(?P<name>\w+)\s*=\s*(?P<async>async\s+)?\((?P<params>[^)]*)\)\s*=>",
-    re.MULTILINE,
-)
-
-
-def _parse_js_params_regex(params_str: str) -> tuple[list[dict[str, Any]], bool]:
-    """Parse a JavaScript parameter string into positional args and vararg flag."""
-    positional: list[dict[str, Any]] = []
-    has_vararg = False
-
-    params_str = params_str.strip()
-    if not params_str:
-        return positional, has_vararg
-
-    for part in params_str.split(","):
-        part = part.strip()
-        if not part:
-            continue
-        if part.startswith("..."):
-            has_vararg = True
-            continue
-        has_default = "=" in part
-        name = part.split("=")[0].strip()
-        positional.append({"name": name, "has_default": has_default, "type": None})
-
-    return positional, has_vararg
-
-
-def _extract_with_regex(
-    files: list[str],
-    _base_path: str | None = None,
-) -> list[dict[str, Any]]:
-    """Best-effort JavaScript signature extraction using regular expressions."""
-    all_funcs: list[dict[str, Any]] = []
-
-    for f in files:
-        path = Path(f)
-        try:
-            source = path.read_text(encoding="utf-8", errors="replace")
-            line_of = make_line_lookup(source)
-        except OSError:
-            continue
-
-        if _base_path is not None:
-            try:
-                fq_file = str(path.relative_to(_base_path))
-            except ValueError:
-                fq_file = path.name
-        else:
-            fq_file = path.name
-        # split("\n") (not splitlines()) so indices match the "\n"-counted
-        # line numbers below even when the file contains form feeds etc.
-        lines = source.split("\n")
-
-        for m in _FUNC_RE.finditer(source):
-            name = m.group("name")
-            params_str = m.group("params") or ""
-            is_async = bool(m.group("async"))
-            lineno = line_of(m.start())
-            positional, has_vararg = _parse_js_params_regex(params_str)
-            exported = bool(
-                re.search(
-                    r"\bexport\b", source[max(0, m.start() - 20) : m.start() + 10]
-                )
-            )
-
-            all_funcs.append(
-                {
-                    "fqname": f"{fq_file}:{name}",
-                    "name": name,
-                    "file": fq_file,
-                    "lineno": lineno,
-                    "end_lineno": lineno,
-                    "positional": positional,
-                    "kwonly": [],
-                    "vararg": has_vararg,
-                    "kwarg": False,
-                    "class_name": None,
-                    "return_type": None,
-                    "decorators": [],
-                    "is_async": is_async,
-                    "ignored": has_ignore_comment_fallback(lines, lineno),
-                    "exported": exported,
-                }
-            )
-
-        for m in _ARROW_RE.finditer(source):
-            name = m.group("name")
-            params_str = m.group("params") or ""
-            is_async = bool(m.group("async"))
-            lineno = line_of(m.start())
-            positional, has_vararg = _parse_js_params_regex(params_str)
-            exported = bool(
-                re.search(
-                    r"\bexport\b", source[max(0, m.start() - 20) : m.start() + 10]
-                )
-            )
-
-            all_funcs.append(
-                {
-                    "fqname": f"{fq_file}:{name}",
-                    "name": name,
-                    "file": fq_file,
-                    "lineno": lineno,
-                    "end_lineno": lineno,
-                    "positional": positional,
-                    "kwonly": [],
-                    "vararg": has_vararg,
-                    "kwarg": False,
-                    "class_name": None,
-                    "return_type": None,
-                    "decorators": [],
-                    "is_async": is_async,
-                    "ignored": has_ignore_comment_fallback(lines, lineno),
-                    "exported": exported,
-                }
-            )
-
-    return dedupe_signatures_by_fqname(all_funcs)
-
-
-def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
-    """Best-effort JavaScript call-site extraction using regular expressions."""
-    try:
-        source = path.read_text(encoding="utf-8", errors="replace")
-        line_of = make_line_lookup(source)
-    except OSError:
-        return []
-
-    calls: list[dict[str, Any]] = []
-    call_re = re.compile(r"\b(?P<name>\w+)\s*\((?P<args>[^)]*)\)")
-    _KEYWORDS = {"if", "for", "while", "switch", "catch", "function"}
-    for m in call_re.finditer(source):
-        name = m.group("name")
-        if name in _KEYWORDS:
-            continue
-        args_str = m.group("args").strip()
-        arg_count = (
-            len([a for a in args_str.split(",") if a.strip()]) if args_str else 0
-        )
-        lineno = line_of(m.start())
-        calls.append(
-            {
-                "name": name,
-                "lineno": lineno,
-                "args": arg_count,
-                "kwargs": [],
-                "has_starargs": False,
-                "has_kwargs": False,
-                "file": str(path),
-            }
-        )
-    return calls
-
-
 # ── Public extractor class ────────────────────────────────────────────────────
 
 
 class JavaScriptExtractor:
-    """Language extractor for JavaScript (``.js``, ``.mjs``, ``.cjs``) files.
-
-    Uses tree-sitter for accurate AST-based extraction when available,
-    otherwise falls back to regex-based extraction with a ``UserWarning``.
-    """
+    """Language extractor for JavaScript (``.js``, ``.mjs``, ``.cjs``) files."""
 
     language: str = "javascript"
     extensions: list[str] = [".js", ".mjs", ".cjs"]
@@ -419,19 +230,11 @@ class JavaScriptExtractor:
         _base_path: str | None = None,
     ) -> list[dict[str, Any]]:
         """Extract signatures from JavaScript files."""
-        if _TREE_SITTER_AVAILABLE:
-            return _extract_with_tree_sitter(files, _base_path)
-        warn_if_no_tree_sitter(self, "JavaScript", "tree-sitter-javascript")
-        result = _extract_with_regex(files, _base_path)
-        log_regex_extraction("JavaScript", files, result)
-        return result
+        return _extract_with_tree_sitter(files, _base_path)
 
     def extract_calls(self, path: Path) -> list[dict[str, Any]]:
         """Extract call sites from a JavaScript file."""
-        if _TREE_SITTER_AVAILABLE:
-            return _extract_calls_with_tree_sitter(path)
-        warn_if_no_tree_sitter(self, "JavaScript", "tree-sitter-javascript")
-        return _extract_calls_with_regex(path)
+        return _extract_calls_with_tree_sitter(path)
 
     def parse_union_members(self, type_str: str) -> frozenset[str]:
         """Parse a JavaScript type string into member types.
