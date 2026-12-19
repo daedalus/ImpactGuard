@@ -70,7 +70,7 @@ def has_ignore_comment(source_bytes: bytes, lineno_0based: int) -> bool:
 # ── Tree-sitter parser factory ─────────────────────────────────────────────
 
 
-def make_parser(language_name: str, language_object: Any) -> tree_sitter.Parser:
+def make_parser(language_name: str, language_object: Any) -> Any:
     """Create a tree-sitter parser for the given language.
 
     Args:
