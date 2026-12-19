@@ -17,6 +17,19 @@ dependencies = [
     "pre-commit>=4.6.0",
     "pyyaml>=6.0",
     "tree-sitter>=0.23,<0.26",
+    "tree-sitter-typescript>=0.23,<0.26",
+    "tree-sitter-java>=0.23,<0.26",
+    "tree-sitter-go>=0.23,<0.26",
+    "tree-sitter-rust>=0.23,<0.26",
+    "tree-sitter-c>=0.23,<0.26",
+    "tree-sitter-cpp>=0.23,<0.26",
+    "tree-sitter-ruby>=0.23,<0.26",
+    "tree-sitter-javascript>=0.23,<0.26",
+    "tree-sitter-kotlin>=0.23,<2",
+    "tree-sitter-swift>=0.7.2,<0.8",
+    "tree-sitter-zig>=0.23,<2",
+    "tree-sitter-c-sharp>=0.23,<0.26",
+    "tree-sitter-haskell>=0.23,<0.26",
 ]
 
 [project.optional-dependencies]
@@ -40,25 +53,9 @@ lint = [
     "vulture",
     "lizard",
 ]
-languages = [
-    "tree-sitter>=0.23,<0.26",
-    "tree-sitter-typescript>=0.23,<0.26",
-    "tree-sitter-java>=0.23,<0.26",
-    "tree-sitter-go>=0.23,<0.26",
-    "tree-sitter-rust>=0.23,<0.26",
-    "tree-sitter-c>=0.23,<0.26",
-    "tree-sitter-cpp>=0.23,<0.26",
-    "tree-sitter-ruby>=0.23,<0.26",
-    "tree-sitter-javascript>=0.23,<0.26",
-    "tree-sitter-kotlin>=0.23,<2",
-    "tree-sitter-swift>=0.7.2,<0.8",
-    "tree-sitter-zig>=0.23,<2",
-    "tree-sitter-c-sharp>=0.23,<0.26",
-    "tree-sitter-haskell>=0.23,<0.26",
-]
 formal = ["z3-solver>=4.13.0"]
 fast = ["fast-walk>=0.2.1"]
-all = ["impactguard[dev,test,lint,languages,formal,fast]"]
+all = ["impactguard[dev,test,lint,formal,fast]"]
 
 [project.scripts]
 impactguard = "impactguard.__main__:main"
@@ -104,7 +101,7 @@ ignore = ["E501", "ANN401"]
 "src/impactguard/analyze_module.py" = ["N802"]
 "src/impactguard/extract_calls.py" = ["N802"]
 "src/impactguard/extract_signatures.py" = ["N802"]
-"src/impactguard/languages/*.py" = ["F821", "N806", "TC003", "F401"]
+"src/impactguard/languages/*.py" = ["N806", "TC003"]
 "src/impactguard/feedback.py" = ["N806"]
 "src/impactguard/pipeline.py" = ["ARG001"]
 

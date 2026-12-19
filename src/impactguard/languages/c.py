@@ -3,61 +3,31 @@
 Provides signature and call-site extraction for C (``.c``, ``.h``) and
 C++ (``.cpp``, ``.hpp``, ``.cc``, ``.cxx``, ``.hxx``) source files.
 
-Two extraction backends are supported for each language:
-
-* **tree-sitter** (preferred) — accurate AST-based extraction.  Requires the
-  optional ``tree-sitter``, ``tree-sitter-c``, and ``tree-sitter-cpp``
-  packages::
-
-      pip install "impactguard[languages]"
-
-* **Regex fallback** — lightweight extraction that covers the most common
-  patterns without any extra dependencies.  Emits a ``UserWarning`` on first
-  use so callers know they are getting best-effort results.
-
-The tree-sitter backends are used automatically whenever the packages are
-available at import time.
+Extraction uses tree-sitter (``tree-sitter-c`` and ``tree-sitter-cpp``).
 """
 
 from __future__ import annotations
 
-import re
-from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
+
+import tree_sitter_c as _c_lang
+import tree_sitter_cpp as _cpp_lang
+from tree_sitter import Language as _TsLanguage
 
 from .lib.shared import (
     child_of_type,
     extract_calls_with_tree_sitter,
     has_ignore_comment,
-    has_ignore_comment_fallback,
-    log_regex_extraction,
-    make_line_lookup,
     make_parser,
     node_text,
     register_extractor,
-    warn_if_no_tree_sitter,
 )
 
-# ── Optional tree-sitter dependencies ────────────────────────────────────────
+# ── Tree-sitter grammars ─────────────────────────────────────────────────────
 
-try:
-    import tree_sitter_c as _c_lang
-    from tree_sitter import Language as _CLanguage
-
-    _C_LANGUAGE = _CLanguage(_c_lang.language())
-    _C_TREE_SITTER_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    _C_TREE_SITTER_AVAILABLE = False
-
-try:
-    import tree_sitter_cpp as _cpp_lang
-    from tree_sitter import Language as _CppLanguage
-
-    _CPP_LANGUAGE = _CppLanguage(_cpp_lang.language())
-    _CPP_TREE_SITTER_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    _CPP_TREE_SITTER_AVAILABLE = False
+_C_LANGUAGE = _TsLanguage(_c_lang.language())
+_CPP_LANGUAGE = _TsLanguage(_cpp_lang.language())
 
 
 # ── Tree-sitter helpers ───────────────────────────────────────────────────────
@@ -329,163 +299,6 @@ def _extract_calls_with_tree_sitter(
     )
 
 
-# ── Regex fallback ────────────────────────────────────────────────────────────
-
-_FUNC_RE = re.compile(
-    r"(?:(?:static|inline|extern|virtual|explicit|constexpr|override|"
-    r"const|volatile|unsigned|signed|long|short)\s+)*"
-    r"(?P<return>[\w:*&<>\[\]]+(?:\s+[\w:*&<>\[\]]+)*)\s+"
-    r"(?P<name>[\w:~]+)\s*"
-    r"\((?P<params>[^)]*)\)\s*"
-    r"(?:const\s*)?(?:override\s*)?(?:noexcept\s*)?(?:\w+\s*)?"
-    r"[{;]",
-    re.MULTILINE,
-)
-
-
-def _parse_c_params_regex(params_str: str) -> tuple[list[dict[str, Any]], bool]:
-    """Parse a C/C++ parameter string into positional args and vararg flag."""
-    positional: list[dict[str, Any]] = []
-    has_vararg = False
-
-    params_str = params_str.strip()
-    if not params_str or params_str == "void":
-        return positional, has_vararg
-
-    for part in params_str.split(","):
-        part = part.strip()
-        if not part:
-            continue
-        if part == "...":
-            has_vararg = True
-            continue
-        tokens = part.split()
-        if len(tokens) >= 2:
-            name = tokens[-1].lstrip("*&").lstrip("*&")
-            type_ = " ".join(tokens[:-1])
-            positional.append({"name": name, "has_default": False, "type": type_})
-        else:
-            positional.append({"name": part, "has_default": False, "type": None})
-
-    return positional, has_vararg
-
-
-def _extract_with_regex(
-    files: list[str],
-    _base_path: str | None = None,
-) -> list[dict[str, Any]]:
-    """Best-effort C/C++ signature extraction using regular expressions."""
-    all_funcs: list[dict[str, Any]] = []
-    _KEYWORDS = {
-        "if",
-        "while",
-        "for",
-        "switch",
-        "do",
-        "else",
-        "return",
-        "case",
-        "catch",
-        "try",
-        "new",
-        "delete",
-        "throw",
-    }
-
-    for f in files:
-        path = Path(f)
-        try:
-            source = path.read_text(encoding="utf-8", errors="replace")
-            line_of = make_line_lookup(source)
-        except OSError:
-            continue
-
-        if _base_path is not None:
-            try:
-                fq_file = str(path.relative_to(_base_path))
-            except ValueError:
-                fq_file = path.name
-        else:
-            fq_file = path.name
-        # split("\n") (not splitlines()) so indices match the "\n"-counted
-        # line numbers below even when the file contains form feeds etc.
-        lines = source.split("\n")
-
-        for m in _FUNC_RE.finditer(source):
-            name = m.group("name")
-            if name in _KEYWORDS:
-                continue
-            return_type: str | None = m.group("return").strip() or None
-            params_str = m.group("params") or ""
-            lineno = line_of(m.start())
-            positional, has_vararg = _parse_c_params_regex(params_str)
-            fqname = f"{fq_file}:{name}"
-
-            all_funcs.append(
-                {
-                    "fqname": fqname,
-                    "name": name,
-                    "file": fq_file,
-                    "lineno": lineno,
-                    "end_lineno": lineno,
-                    "positional": positional,
-                    "kwonly": [],
-                    "vararg": has_vararg,
-                    "kwarg": False,
-                    "class_name": None,
-                    "return_type": return_type,
-                    "decorators": [],
-                    "is_async": False,
-                    "ignored": has_ignore_comment_fallback(lines, lineno),
-                    "exported": True,
-                }
-            )
-
-    seen: set[str] = set()
-    unique: list[dict[str, Any]] = []
-    for sig in all_funcs:
-        if sig["fqname"] not in seen:
-            seen.add(sig["fqname"])
-            unique.append(sig)
-
-    unique.sort(key=lambda x: x["fqname"])
-    return unique
-
-
-def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
-    """Best-effort C/C++ call-site extraction using regular expressions."""
-    try:
-        source = path.read_text(encoding="utf-8", errors="replace")
-        line_of = make_line_lookup(source)
-    except OSError:
-        return []
-
-    calls: list[dict[str, Any]] = []
-    call_re = re.compile(r"\b(?P<name>[\w:]+)\s*\((?P<args>[^)]*)\)")
-    _KEYWORDS = {"if", "while", "for", "switch", "do", "catch"}
-    for m in call_re.finditer(source):
-        name = m.group("name")
-        if name in _KEYWORDS:
-            continue
-        args_str = m.group("args").strip()
-        arg_count = (
-            len([a for a in args_str.split(",") if a.strip()]) if args_str else 0
-        )
-        lineno = line_of(m.start())
-        calls.append(
-            {
-                "name": name,
-                "lineno": lineno,
-                "args": arg_count,
-                "kwargs": [],
-                "has_starargs": False,
-                "has_kwargs": False,
-                "file": str(path),
-            }
-        )
-    return calls
-
-
 # ── C++ extensions ─────────────────────────────────────────────────────────────
 
 _C_EXTENSIONS = [".c", ".h"]
@@ -495,19 +308,12 @@ _CPP_EXTENSIONS = [".cpp", ".hpp", ".cc", ".cxx", ".hxx"]
 # ── Public extractor classes ──────────────────────────────────────────────────
 
 
-class _BaseCStyleExtractor(ABC):
+class _BaseCStyleExtractor:
     """Shared implementation for C-family extractors."""
 
     language: str
     extensions: list[str]
-    _tree_sitter_name: str
-    _tree_sitter_package: str
     _use_cpp: bool
-
-    @abstractmethod
-    def _is_tree_sitter_available(self) -> bool:
-        """Return whether the extractor's tree-sitter backend is available."""
-        raise NotImplementedError
 
     def extract_signatures(
         self,
@@ -515,21 +321,13 @@ class _BaseCStyleExtractor(ABC):
         _base_path: str | None = None,
     ) -> list[dict[str, Any]]:
         """Extract signatures from source files."""
-        if self._is_tree_sitter_available():
-            return _extract_with_tree_sitter(
-                files, use_cpp=self._use_cpp, _base_path=_base_path
-            )
-        warn_if_no_tree_sitter(self, self._tree_sitter_name, self._tree_sitter_package)
-        result = _extract_with_regex(files, _base_path)
-        log_regex_extraction(self._tree_sitter_name, files, result)
-        return result
+        return _extract_with_tree_sitter(
+            files, use_cpp=self._use_cpp, _base_path=_base_path
+        )
 
     def extract_calls(self, path: Path) -> list[dict[str, Any]]:
         """Extract call sites from a source file."""
-        if self._is_tree_sitter_available():
-            return _extract_calls_with_tree_sitter(path, use_cpp=self._use_cpp)
-        warn_if_no_tree_sitter(self, self._tree_sitter_name, self._tree_sitter_package)
-        return _extract_calls_with_regex(path)
+        return _extract_calls_with_tree_sitter(path, use_cpp=self._use_cpp)
 
     def parse_union_members(self, type_str: str) -> frozenset[str]:
         """Parse a type string into member types (scalar — returns singleton)."""
@@ -537,39 +335,19 @@ class _BaseCStyleExtractor(ABC):
 
 
 class CExtractor(_BaseCStyleExtractor):
-    """Language extractor for C (``.c``, ``.h``) files.
-
-    Uses tree-sitter for accurate AST-based extraction when available,
-    otherwise falls back to regex-based extraction with a ``UserWarning``.
-    """
+    """Language extractor for C (``.c``, ``.h``) files."""
 
     language: str = "c"
     extensions: list[str] = _C_EXTENSIONS
-    _tree_sitter_name: str = "C"
-    _tree_sitter_package: str = "tree-sitter-c"
     _use_cpp: bool = False
-
-    def _is_tree_sitter_available(self) -> bool:
-        """Return whether C tree-sitter support is available."""
-        return _C_TREE_SITTER_AVAILABLE
 
 
 class CppExtractor(_BaseCStyleExtractor):
-    """Language extractor for C++ (``.cpp``, ``.hpp``, ``.cc``, ``.cxx``, ``.hxx``) files.
-
-    Uses tree-sitter for accurate AST-based extraction when available,
-    otherwise falls back to regex-based extraction with a ``UserWarning``.
-    """
+    """Language extractor for C++ (``.cpp``, ``.hpp``, ``.cc``, ``.cxx``, ``.hxx``) files."""
 
     language: str = "cpp"
     extensions: list[str] = _CPP_EXTENSIONS
-    _tree_sitter_name: str = "C++"
-    _tree_sitter_package: str = "tree-sitter-cpp"
     _use_cpp: bool = True
-
-    def _is_tree_sitter_available(self) -> bool:
-        """Return whether C++ tree-sitter support is available."""
-        return _CPP_TREE_SITTER_AVAILABLE
 
 
 # ── Self-registration ─────────────────────────────────────────

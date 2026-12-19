@@ -17,7 +17,7 @@ It provides a quantitative risk framework to help developers understand the cons
 
 ### Core Capabilities
 
-- **Multi-language Extraction**: Automatically extracts function signatures from Python (`ast`), TypeScript, JavaScript, Java, Kotlin, Go, Rust, Swift, C, C++, C#, Ruby, Haskell, and Zig via tree-sitter grammars (with regex fallback)
+- **Multi-language Extraction**: Automatically extracts function signatures from Python (`ast`), TypeScript, JavaScript, Java, Kotlin, Go, Rust, Swift, C, C++, C#, Ruby, Haskell, and Zig via tree-sitter grammars
 - **Semantic API Diffing**: Classifies changes into a taxonomy of breaking (e.g., removing positional arguments) vs. non-breaking (e.g., adding optional keyword-only arguments)
 - **Impact Analysis**: Correlates signature changes with static call-site extraction and optional runtime tracing to identify affected downstream code
 - **Risk Assessment**: Quantifies the danger of a change using the **S × E × C × λ** (Severity × Exposure × Confidence × Lambda) model
@@ -44,29 +44,27 @@ It provides a quantitative risk framework to help developers understand the cons
 
 ## Language Support
 
-| Language | Extensions | Extraction Backend | Signature Extraction | Call-Site Extraction | Type Annotations | Runtime Tracing | CST Patching | Optional Dependency | Status |
-|----------|------------|--------------------|:--------------------:|:--------------------:|:----------------:|:---------------:|:------------:|---------------------|--------|
-| **Python** | `.py` | `ast` (stdlib) | Yes | Yes | Yes | ✅ | ✅ | — | Stable |
-| **TypeScript** | `.ts`, `.tsx` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **JavaScript** | `.js`, `.mjs`, `.cjs` | tree-sitter (preferred) / regex fallback | Yes | Yes | No (no native annotations) | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **Java** | `.java` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **Kotlin** | `.kt`, `.kts` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **Go** | `.go` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **Rust** | `.rs` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **Swift** | `.swift` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **C** | `.c`, `.h` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **C++** | `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **C#** | `.cs` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **Ruby** | `.rb` | tree-sitter (preferred) / regex fallback | Yes | Yes | No (no native annotations) | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **Haskell** | `.hs`, `.lhs` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes (type signatures) | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
-| **Zig** | `.zig` | tree-sitter (preferred) / regex fallback | Yes | Yes | Yes / partial | ❌ | ❌ | `pip install "impactguard[languages]"` | Stable (tree-sitter) · Best-effort (regex) |
+| Language | Extensions | Extraction Backend | Signature Extraction | Call-Site Extraction | Type Annotations | Runtime Tracing | CST Patching | Status |
+|----------|------------|--------------------|:--------------------:|:--------------------:|:----------------:|:---------------:|:------------:|--------|
+| **Python** | `.py` | `ast` (stdlib) | Yes | Yes | Yes | ✅ | ✅ | Stable |
+| **TypeScript** | `.ts`, `.tsx` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
+| **JavaScript** | `.js`, `.mjs`, `.cjs` | tree-sitter | Yes | Yes | No (no native annotations) | ❌ | ❌ | Stable |
+| **Java** | `.java` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
+| **Kotlin** | `.kt`, `.kts` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
+| **Go** | `.go` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
+| **Rust** | `.rs` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
+| **Swift** | `.swift` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
+| **C** | `.c`, `.h` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
+| **C++** | `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
+| **C#** | `.cs` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
+| **Ruby** | `.rb` | tree-sitter | Yes | Yes | No (no native annotations) | ❌ | ❌ | Stable |
+| **Haskell** | `.hs`, `.lhs` | tree-sitter | Yes | Yes | Yes (type signatures) | ❌ | ❌ | Stable |
+| **Zig** | `.zig` | tree-sitter | Yes | Yes | Yes / partial | ❌ | ❌ | Stable |
 
 > **Note:** Runtime tracing and CST-based patch generation are Python-only. Non-Python languages can contribute runtime observations as JSON (see [Runtime Data JSON](#runtime-data-json) schema) and receive text-based patch suggestions.
 >
-> All tree-sitter backends require `tree-sitter>=0.23` plus the corresponding grammar package
-> (e.g. `tree-sitter-java>=0.23`), installed together via `pip install "impactguard[languages]"`.
-> When those packages are absent, ImpactGuard automatically falls back to regex-based extraction and
-> emits a `UserWarning`.
+> `tree-sitter>=0.23` and every grammar package (e.g. `tree-sitter-java>=0.23`) are required
+> dependencies, installed with `pip install impactguard`.
 >
 > **Suppression:** All languages that use C-style comments support `// impactguard: ignore` on or
 > immediately before a function definition.  Python uses `# impactguard: ignore`.  Ruby uses
@@ -92,11 +90,8 @@ It provides a quantitative risk framework to help developers understand the cons
 - For git hooks: `pre-commit>=4.6.0`, `pyyaml>=6.0`
 
 ```bash
-# Install from PyPI
+# Install from PyPI (includes tree-sitter grammars for every supported language)
 pip install impactguard
-
-# Install with tree-sitter language support (TypeScript, JavaScript, Java, Kotlin, Go, Rust, Swift, C, C++, C#, Ruby, Haskell, Zig)
-pip install "impactguard[languages]"
 
 # Or install for development
 git clone https://github.com/daedalus/ImpactGuard.git
@@ -123,7 +118,7 @@ The full pipeline can be executed using the `impactguard` CLI:
 impactguard extract $(git ls-files '*.py') > .signatures.json
 impactguard extract-calls $(git ls-files '*.py') > .calls.json
 
-# Extract from other supported languages (requires impactguard[languages])
+# Extract from other supported languages
 impactguard extract $(git ls-files '*.java' '*.go' '*.rs' '*.ts' '*.js' '*.kt' '*.swift' '*.cs' '*.rb' '*.hs' '*.zig') > .signatures.json
 impactguard extract-calls $(git ls-files '*.java' '*.go' '*.rs' '*.ts' '*.js' '*.kt' '*.swift' '*.cs' '*.rb' '*.hs' '*.zig') > .calls.json
 
@@ -160,7 +155,7 @@ ImpactGuard operates as a **pipe-and-filter architecture** where artifacts from 
 
 ### 1. Signature Extraction
 
-The first stage involves deep inspection of source files. For Python, the `ast` stdlib module is used to walk the Abstract Syntax Tree. For all other supported languages (TypeScript, JavaScript, Java, Kotlin, Go, Rust, Swift, C, C++, C#, Ruby, Haskell, Zig) tree-sitter grammars provide accurate, battle-tested AST parsing with a regex fallback when tree-sitter packages are absent. Every supported language produces the same schema: Fully Qualified Name (FQN), parameters, defaults, and decorators/annotations.
+The first stage involves deep inspection of source files. For Python, the `ast` stdlib module is used to walk the Abstract Syntax Tree. For all other supported languages (TypeScript, JavaScript, Java, Kotlin, Go, Rust, Swift, C, C++, C#, Ruby, Haskell, Zig) tree-sitter grammars provide the AST parsing. Every supported language produces the same schema: Fully Qualified Name (FQN), parameters, defaults, and decorators/annotations.
 
 - **Key Component:** `extract_signatures.py` (Python) · `src/impactguard/languages/` (all languages)
 - **Output:** `.signatures.json`

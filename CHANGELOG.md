@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- tree-sitter and all grammar packages are required dependencies; the
+  `languages` extra and the regex fallback extractors are removed. A missing
+  grammar now raises `ImportError` instead of degrading to regex extraction
 - Perf: `check --watch` snapshots mtimes with one walk per base instead of a
   recursive glob per extension (13x on a 1.8k-file tree); regex extractors map
   match offsets to lines via a bisect index instead of rescanning the prefix

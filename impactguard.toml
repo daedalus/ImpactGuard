@@ -126,7 +126,6 @@ log_file = ""
 # Language support settings
 [impactguard.languages]
 # Languages to enable.  "python" is always built-in.
-# "typescript" requires: pip install "impactguard[languages]"
 enabled = ["python", "typescript"]
 
 # Override which language handles a given file extension.

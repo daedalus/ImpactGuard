@@ -46,8 +46,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --extra test
 
-      # Core-only install: language tests skip, so the 80% floor is
-      # enforced by test-languages, which installs every extra.
+      # No fast extra: the 80% floor is enforced by test-languages,
+      # which installs it.
       - name: Run tests with coverage
         run: uv run pytest --cov --cov-report=xml --cov-report=term-missing --cov-fail-under=0
 
@@ -149,8 +149,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v5
 
-      - name: Install dependencies (with language support)
-        run: uv sync --locked --extra test --extra languages --extra fast
+      - name: Install dependencies (with fast extra)
+        run: uv sync --locked --extra test --extra fast
 
       - name: Run tests with coverage
         run: uv run pytest --cov --cov-report=xml --cov-report=term-missing
@@ -246,7 +246,7 @@ jobs:
         uses: astral-sh/setup-uv@v5
 
       - name: Install dependencies
-        run: uv sync --locked --extra test --extra languages
+        run: uv sync --locked --extra test
 
       - name: Run tests with JUnit output
         run: uv run pytest --junitxml=test-results.xml --cov --cov-report=xml

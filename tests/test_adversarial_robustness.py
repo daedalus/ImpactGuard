@@ -528,11 +528,8 @@ class TestMutationFuzzerFindings:
         js = get_extractor_by_language("javascript")
         assert js is not None
         calls = js.extract_calls(src)
-        allowed = {"g"}
-        if importlib.util.find_spec("tree_sitter_javascript") is None:
-            allowed.add("a")  # regex fallback also matches the definition
         names = {c["name"] for c in calls}
-        assert "g" in names and names <= allowed
+        assert names == {"g"}
 
     def test_mutation_fuzzer_smoke(self, tmp_path: Path) -> None:
         """Run a short, deterministic mutation campaign so the tool can't rot."""

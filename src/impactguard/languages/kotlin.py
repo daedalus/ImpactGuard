@@ -3,53 +3,31 @@
 Provides signature and call-site extraction for Kotlin (``.kt``, ``.kts``)
 source files.
 
-Two extraction backends are supported:
-
-* **tree-sitter** (preferred) — accurate AST-based extraction.  Requires the
-  optional ``tree-sitter`` and ``tree-sitter-kotlin`` packages::
-
-      pip install "impactguard[languages]"
-
-* **Regex fallback** — lightweight extraction that covers the most common
-  patterns without any extra dependencies.  Emits a ``UserWarning`` on first
-  use so callers know they are getting best-effort results.
-
-The tree-sitter backend is used automatically whenever the packages are
-available at import time.
+Extraction uses tree-sitter (``tree-sitter-kotlin``).
 """
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
+import tree_sitter_kotlin as _kotlin_lang
+from tree_sitter import Language as _KotlinLanguage
+
 from .lib.shared import (
     child_of_type,
-    dedupe_signatures_by_fqname,
     extract_calls_with_tree_sitter,
     has_ignore_comment,
-    has_ignore_comment_fallback,
     iter_preorder,
-    log_regex_extraction,
-    make_line_lookup,
     make_parser,
     node_text,
     register_extractor,
     split_pipe_union_members,
-    warn_if_no_tree_sitter,
 )
 
-# ── Optional tree-sitter dependency ──────────────────────────────────────────
+# ── Tree-sitter grammar ───────────────────────────────────────────────────────
 
-try:
-    import tree_sitter_kotlin as _kotlin_lang
-    from tree_sitter import Language as _KotlinLanguage
-
-    _KOTLIN_LANGUAGE = _KotlinLanguage(_kotlin_lang.language())
-    _TREE_SITTER_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    _TREE_SITTER_AVAILABLE = False
+_KOTLIN_LANGUAGE = _KotlinLanguage(_kotlin_lang.language())
 
 
 # ── Tree-sitter helpers ───────────────────────────────────────────────────────
@@ -230,153 +208,11 @@ def _extract_calls_with_tree_sitter(path: Path) -> list[dict[str, Any]]:
     )
 
 
-# ── Regex fallback ────────────────────────────────────────────────────────────
-
-_FUNC_RE = re.compile(
-    r"(?:(?:private|internal|protected|public|suspend|override|inline|operator|infix|tailrec|external|expect|actual)\s+)*"
-    r"fun\s+(?P<name>\w+)\s*\((?P<params>[^)]*)\)"
-    r"(?:\s*:\s*(?P<return>[^\{=\n]+))?",
-    re.MULTILINE,
-)
-
-
-def _parse_kotlin_params_regex(params_str: str) -> tuple[list[dict[str, Any]], bool]:
-    """Parse a Kotlin parameter string into positional args and vararg flag."""
-    positional: list[dict[str, Any]] = []
-    has_vararg = False
-
-    params_str = params_str.strip()
-    if not params_str:
-        return positional, has_vararg
-
-    for part in params_str.split(","):
-        part = part.strip()
-        if not part:
-            continue
-        is_vararg = part.startswith("vararg ")
-        if is_vararg:
-            has_vararg = True
-            part = part[7:].strip()
-        has_default = "=" in part
-        if ":" in part:
-            name_part, _, type_part = part.partition(":")
-            name = name_part.strip().split()[-1]
-            type_str: str | None = type_part.split("=")[0].strip() or None
-        else:
-            name = part.split("=")[0].strip()
-            type_str = None
-        positional.append({"name": name, "has_default": has_default, "type": type_str})
-
-    return positional, has_vararg
-
-
-def _extract_with_regex(
-    files: list[str],
-    _base_path: str | None = None,
-) -> list[dict[str, Any]]:
-    """Best-effort Kotlin signature extraction using regular expressions."""
-    all_funcs: list[dict[str, Any]] = []
-
-    for f in files:
-        path = Path(f)
-        try:
-            source = path.read_text(encoding="utf-8", errors="replace")
-            line_of = make_line_lookup(source)
-        except OSError:
-            continue
-
-        if _base_path is not None:
-            try:
-                fq_file = str(path.relative_to(_base_path))
-            except ValueError:
-                fq_file = path.name
-        else:
-            fq_file = path.name
-        # split("\n") (not splitlines()) so indices match the "\n"-counted
-        # line numbers below even when the file contains form feeds etc.
-        lines = source.split("\n")
-
-        for m in _FUNC_RE.finditer(source):
-            name = m.group("name")
-            params_str = m.group("params") or ""
-            return_type: str | None = (m.group("return") or "").strip() or None
-            lineno = line_of(m.start())
-            positional, has_vararg = _parse_kotlin_params_regex(params_str)
-            match_text = m.group(0)
-            fun_idx = match_text.index("fun")
-            modifiers = match_text[:fun_idx]
-            is_async = bool(re.search(r"\bsuspend\b", modifiers))
-            not_exported = bool(
-                re.search(r"\b(?:private|internal|protected)\b", modifiers)
-            )
-            exported = not not_exported
-
-            all_funcs.append(
-                {
-                    "fqname": f"{fq_file}:{name}",
-                    "name": name,
-                    "file": fq_file,
-                    "lineno": lineno,
-                    "end_lineno": lineno,
-                    "positional": positional,
-                    "kwonly": [],
-                    "vararg": has_vararg,
-                    "kwarg": False,
-                    "class_name": None,
-                    "return_type": return_type,
-                    "decorators": [],
-                    "is_async": is_async,
-                    "ignored": has_ignore_comment_fallback(lines, lineno),
-                    "exported": exported,
-                }
-            )
-
-    return dedupe_signatures_by_fqname(all_funcs)
-
-
-def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
-    """Best-effort Kotlin call-site extraction using regular expressions."""
-    try:
-        source = path.read_text(encoding="utf-8", errors="replace")
-        line_of = make_line_lookup(source)
-    except OSError:
-        return []
-
-    calls: list[dict[str, Any]] = []
-    call_re = re.compile(r"\b(?P<name>\w+)\s*\((?P<args>[^)]*)\)")
-    _KEYWORDS = {"if", "for", "while", "when", "fun", "class", "object", "catch"}
-    for m in call_re.finditer(source):
-        name = m.group("name")
-        if name in _KEYWORDS:
-            continue
-        args_str = m.group("args").strip()
-        arg_count = (
-            len([a for a in args_str.split(",") if a.strip()]) if args_str else 0
-        )
-        lineno = line_of(m.start())
-        calls.append(
-            {
-                "name": name,
-                "lineno": lineno,
-                "args": arg_count,
-                "kwargs": [],
-                "has_starargs": False,
-                "has_kwargs": False,
-                "file": str(path),
-            }
-        )
-    return calls
-
-
 # ── Public extractor class ────────────────────────────────────────────────────
 
 
 class KotlinExtractor:
-    """Language extractor for Kotlin (``.kt``, ``.kts``) files.
-
-    Uses tree-sitter for accurate AST-based extraction when available,
-    otherwise falls back to regex-based extraction with a ``UserWarning``.
-    """
+    """Language extractor for Kotlin (``.kt``, ``.kts``) files."""
 
     language: str = "kotlin"
     extensions: list[str] = [".kt", ".kts"]
@@ -387,19 +223,11 @@ class KotlinExtractor:
         _base_path: str | None = None,
     ) -> list[dict[str, Any]]:
         """Extract signatures from Kotlin files."""
-        if _TREE_SITTER_AVAILABLE:
-            return _extract_with_tree_sitter(files, _base_path)
-        warn_if_no_tree_sitter(self, "Kotlin", "tree-sitter-kotlin")
-        result = _extract_with_regex(files, _base_path)
-        log_regex_extraction("Kotlin", files, result)
-        return result
+        return _extract_with_tree_sitter(files, _base_path)
 
     def extract_calls(self, path: Path) -> list[dict[str, Any]]:
         """Extract call sites from a Kotlin file."""
-        if _TREE_SITTER_AVAILABLE:
-            return _extract_calls_with_tree_sitter(path)
-        warn_if_no_tree_sitter(self, "Kotlin", "tree-sitter-kotlin")
-        return _extract_calls_with_regex(path)
+        return _extract_calls_with_tree_sitter(path)
 
     def parse_union_members(self, type_str: str) -> frozenset[str]:
         """Parse a Kotlin type string into member types.
