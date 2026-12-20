@@ -152,6 +152,7 @@ def validate_risk_report(data: object) -> tuple[bool, list[str]]:
     Returns:
         ``(valid, errors)`` tuple.
     """
+    # quadfix false positive: sorted() runs on a fixed set, only on error.
     valid_levels = {"HIGH", "MEDIUM", "LOW", "UNKNOWN"}
     errors: list[str] = []
     if not _check_list(data, "risk_report", errors):

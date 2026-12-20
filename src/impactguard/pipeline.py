@@ -30,6 +30,7 @@ def _validate_git_ref(ref: str) -> bool:
     Allows: alphanumeric, dots, hyphens, slashes, underscores, ~, ^, @, {, }
     Disallows: shell metacharacters, path traversal
     """
+    # quadfix false positive: `c in ref` checks a fixed 10-char list.
     if not ref or len(ref) > 255:
         return False
     # Disallow shell metacharacters

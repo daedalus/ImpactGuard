@@ -402,6 +402,7 @@ def _update_existing_keys(
     section_lines: list[str], values: dict[str, float]
 ) -> list[str]:
     """Update existing keys in *section_lines* from *values*, return updated list."""
+    # quadfix false positive: inner scan is capped by scan_limit (longest key).
     remaining = dict(values)
     # A line matches key k only when k ends right before a " " or "=" char, so
     # candidates are the prefixes at those boundaries. The winner is the

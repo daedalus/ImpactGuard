@@ -396,6 +396,7 @@ def compare_behavior(
         throughout ImpactGuard so it can be passed directly to
         :func:`~impactguard.risk_model.get_severity`.
     """
+    # quadfix false positive: set() over per-symbol trait lists; linear total.
     semantic_breaking: list[str] = []
     semantic_nonbreaking: list[str] = []
 
