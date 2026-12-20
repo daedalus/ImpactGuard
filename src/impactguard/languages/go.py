@@ -306,6 +306,7 @@ _FUNC_RE = re.compile(
 
 def _parse_go_params_regex(params_str: str) -> tuple[list[dict[str, Any]], bool]:
     """Parse a Go parameter string into positional args and variadic flag."""
+    # quadfix false positive: slices one parameter's tokens; total work is linear in params_str.
     positional: list[dict[str, Any]] = []
     has_vararg = False
 

@@ -834,6 +834,7 @@ class CallGraphDB:
 
         Returns ``(placeholders_sql, bound_params)`` pairs.
         """
+        # quadfix false positive: batch slices copy each value once; linear total.
         limit = 999
         values = list(frontier)
         if len(values) <= limit:

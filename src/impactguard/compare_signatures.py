@@ -839,6 +839,7 @@ def compare(  # noqa: MC0001
         functions that were skipped due to an inline ignore comment or the
         config suppress list.
     """
+    # quadfix false positive: old_sigs is a dict; .pop(key) is O(1).
     include_private, suppress_list, union_parser = _resolve_compare_config(
         include_private, suppress, language
     )

@@ -242,6 +242,7 @@ _FUNC_RE = re.compile(
 
 def _parse_kotlin_params_regex(params_str: str) -> tuple[list[dict[str, Any]], bool]:
     """Parse a Kotlin parameter string into positional args and vararg flag."""
+    # quadfix false positive: slices one parameter's tokens; total work is linear in params_str.
     positional: list[dict[str, Any]] = []
     has_vararg = False
 
