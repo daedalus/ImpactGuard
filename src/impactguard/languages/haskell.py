@@ -3,50 +3,29 @@
 Provides signature and call-site extraction for Haskell (``.hs``, ``.lhs``)
 source files.
 
-Two extraction backends are supported:
-
-* **tree-sitter** (preferred) — accurate AST-based extraction.  Requires the
-  optional ``tree-sitter`` and ``tree-sitter-haskell`` packages::
-
-      pip install "impactguard[languages]"
-
-* **Regex fallback** — lightweight extraction that covers the most common
-  patterns without any extra dependencies.  Emits a ``UserWarning`` on first
-  use so callers know they are getting best-effort results.
-
-The tree-sitter backend is used automatically whenever the packages are
-available at import time.
+Extraction uses tree-sitter (``tree-sitter-haskell``).
 """
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
+
+import tree_sitter_haskell as _haskell_lang
+from tree_sitter import Language as _HaskellLanguage
 
 from .lib.shared import (
     extract_calls_with_tree_sitter,
     has_ignore_comment,
-    has_ignore_comment_fallback,
     iter_preorder,
-    log_regex_extraction,
-    make_line_lookup,
     make_parser,
     node_text,
     register_extractor,
-    warn_if_no_tree_sitter,
 )
 
-# ── Optional tree-sitter dependency ──────────────────────────────────────────
+# ── Tree-sitter grammar ───────────────────────────────────────────────────────
 
-try:
-    import tree_sitter_haskell as _haskell_lang
-    from tree_sitter import Language as _HaskellLanguage
-
-    _HASKELL_LANGUAGE = _HaskellLanguage(_haskell_lang.language())
-    _TREE_SITTER_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    _TREE_SITTER_AVAILABLE = False
+_HASKELL_LANGUAGE = _HaskellLanguage(_haskell_lang.language())
 
 
 # ── Tree-sitter helpers ───────────────────────────────────────────────────────
@@ -165,153 +144,11 @@ def _extract_calls_with_tree_sitter(path: Path) -> list[dict[str, Any]]:
     )
 
 
-# ── Regex fallback ────────────────────────────────────────────────────────────
-
-# Match Haskell type signatures: name :: Type
-_TYPE_SIG_RE = re.compile(
-    r"^(?P<name>[a-z_]\w*(?:')*)\s*::\s*(?P<type>.+)$",
-    re.MULTILINE,
-)
-
-# Match Haskell function definitions: name args = ...
-_FUNC_DEF_RE = re.compile(
-    r"^(?P<name>[a-z_]\w*(?:')*)\s+(?P<args>[^=\n]*?)\s*=",
-    re.MULTILINE,
-)
-
-
-def _extract_with_regex(
-    files: list[str],
-    _base_path: str | None = None,
-) -> list[dict[str, Any]]:
-    """Best-effort Haskell signature extraction using regular expressions."""
-    all_funcs: list[dict[str, Any]] = []
-
-    for f in files:
-        path = Path(f)
-        try:
-            source = path.read_text(encoding="utf-8", errors="replace")
-            line_of = make_line_lookup(source)
-        except OSError:
-            continue
-
-        if _base_path is not None:
-            try:
-                fq_file = str(path.relative_to(_base_path))
-            except ValueError:
-                fq_file = path.name
-        else:
-            fq_file = path.name
-        # split("\n") (not splitlines()) so indices match the "\n"-counted
-        # line numbers below even when the file contains form feeds etc.
-        lines = source.split("\n")
-
-        # Collect type signatures
-        type_sigs: dict[str, str] = {}
-        for m in _TYPE_SIG_RE.finditer(source):
-            type_sigs[m.group("name")] = m.group("type").strip()
-
-        seen: set[str] = set()
-        for m in _FUNC_DEF_RE.finditer(source):
-            name = m.group("name")
-            if name in seen:
-                continue
-            seen.add(name)
-            args_str = (m.group("args") or "").strip()
-            lineno = line_of(m.start())
-
-            positional: list[dict[str, Any]] = []
-            if args_str:
-                for arg in args_str.split():
-                    positional.append({"name": arg, "has_default": False, "type": None})
-
-            all_funcs.append(
-                {
-                    "fqname": f"{fq_file}:{name}",
-                    "name": name,
-                    "file": fq_file,
-                    "lineno": lineno,
-                    "end_lineno": lineno,
-                    "positional": positional,
-                    "kwonly": [],
-                    "vararg": False,
-                    "kwarg": False,
-                    "class_name": None,
-                    "return_type": type_sigs.get(name),
-                    "decorators": [],
-                    "is_async": False,
-                    "ignored": has_ignore_comment_fallback(lines, lineno),
-                    "exported": True,
-                }
-            )
-
-    all_funcs.sort(key=lambda x: x["fqname"])
-    return all_funcs
-
-
-def _extract_calls_with_regex(path: Path) -> list[dict[str, Any]]:
-    """Best-effort Haskell call-site extraction using regular expressions."""
-    try:
-        source = path.read_text(encoding="utf-8", errors="replace")
-        line_of = make_line_lookup(source)
-    except OSError:
-        return []
-
-    calls: list[dict[str, Any]] = []
-    # Simple heuristic: identifier followed by space-separated args on same line
-    call_re = re.compile(r"\b(?P<name>[a-z_]\w*)\s+(?P<args>[^\n=]+)")
-    _KEYWORDS = {
-        "where",
-        "let",
-        "in",
-        "do",
-        "if",
-        "then",
-        "else",
-        "case",
-        "of",
-        "import",
-        "module",
-        "data",
-        "type",
-        "newtype",
-        "class",
-        "instance",
-        "deriving",
-    }
-    for m in call_re.finditer(source):
-        name = m.group("name")
-        if name in _KEYWORDS:
-            continue
-        args_str = m.group("args").strip()
-        # Rough arg count: space-separated tokens that don't start with operators
-        arg_count = len([a for a in args_str.split() if a and a[0] not in "=->|\\"])
-        if arg_count == 0:
-            continue
-        lineno = line_of(m.start())
-        calls.append(
-            {
-                "name": name,
-                "lineno": lineno,
-                "args": arg_count,
-                "kwargs": [],
-                "has_starargs": False,
-                "has_kwargs": False,
-                "file": str(path),
-            }
-        )
-    return calls
-
-
 # ── Public extractor class ────────────────────────────────────────────────────
 
 
 class HaskellExtractor:
-    """Language extractor for Haskell (``.hs``, ``.lhs``) files.
-
-    Uses tree-sitter for accurate AST-based extraction when available,
-    otherwise falls back to regex-based extraction with a ``UserWarning``.
-    """
+    """Language extractor for Haskell (``.hs``, ``.lhs``) files."""
 
     language: str = "haskell"
     extensions: list[str] = [".hs", ".lhs"]
@@ -322,19 +159,11 @@ class HaskellExtractor:
         _base_path: str | None = None,
     ) -> list[dict[str, Any]]:
         """Extract signatures from Haskell files."""
-        if _TREE_SITTER_AVAILABLE:
-            return _extract_with_tree_sitter(files, _base_path)
-        warn_if_no_tree_sitter(self, "Haskell", "tree-sitter-haskell")
-        result = _extract_with_regex(files, _base_path)
-        log_regex_extraction("Haskell", files, result)
-        return result
+        return _extract_with_tree_sitter(files, _base_path)
 
     def extract_calls(self, path: Path) -> list[dict[str, Any]]:
         """Extract call sites from a Haskell file."""
-        if _TREE_SITTER_AVAILABLE:
-            return _extract_calls_with_tree_sitter(path)
-        warn_if_no_tree_sitter(self, "Haskell", "tree-sitter-haskell")
-        return _extract_calls_with_regex(path)
+        return _extract_calls_with_tree_sitter(path)
 
     def parse_union_members(self, type_str: str) -> frozenset[str]:
         """Parse a Haskell type string into member types.

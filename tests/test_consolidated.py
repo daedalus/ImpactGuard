@@ -1745,7 +1745,6 @@ class TestGoExtractor:
         from impactguard.languages.go import GoExtractor
 
         e = GoExtractor()
-        e._warned = True  # suppress warning noise
         return e
 
     def _write_go(self, content: str) -> str:
@@ -1830,7 +1829,6 @@ class TestJavaExtractor:
         from impactguard.languages.java import JavaExtractor
 
         e = JavaExtractor()
-        e._warned = True
         return e
 
     def _write_java(self, content: str) -> str:
@@ -1877,10 +1875,6 @@ class TestJavaExtractor:
         assert e.parse_union_members("String") == frozenset({"String"})
 
     def test_extract_multiple_files(self):
-        from impactguard.languages.java import _TREE_SITTER_AVAILABLE
-
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-java not installed")
         src1 = self._write_java("public class A {\n  public void foo() {}\n}\n")
         src2 = self._write_java("public class B {\n  public void bar(int x) {}\n}\n")
         e = self._extractor()
@@ -1913,7 +1907,6 @@ class TestRubyExtractor:
         from impactguard.languages.ruby import RubyExtractor
 
         e = RubyExtractor()
-        e._warned = True
         return e
 
     def _write_ruby(self, content: str) -> str:
@@ -1991,7 +1984,6 @@ class TestRustExtractor:
         from impactguard.languages.rust import RustExtractor
 
         e = RustExtractor()
-        e._warned = True
         return e
 
     def _write_rust(self, content: str) -> str:
@@ -2067,7 +2059,6 @@ class TestCExtractor:
         from impactguard.languages.c import CExtractor
 
         e = CExtractor()
-        e._warned = True
         return e
 
     def _write_c(self, content: str, ext: str = ".c") -> str:
@@ -2974,7 +2965,6 @@ class TestAdversarialEdgeCases:
         from impactguard.languages.go import GoExtractor
 
         e = GoExtractor()
-        e._warned = True
         calls = e.extract_calls(Path("nonexistent_xyz.go"))
         assert calls == []
 
@@ -2982,7 +2972,6 @@ class TestAdversarialEdgeCases:
         from impactguard.languages.ruby import RubyExtractor
 
         e = RubyExtractor()
-        e._warned = True
         calls = e.extract_calls(Path("nonexistent_xyz.rb"))
         assert calls == []
 
@@ -2990,7 +2979,6 @@ class TestAdversarialEdgeCases:
         from impactguard.languages.rust import RustExtractor
 
         e = RustExtractor()
-        e._warned = True
         calls = e.extract_calls(Path("nonexistent_xyz.rs"))
         assert calls == []
 
@@ -2998,7 +2986,6 @@ class TestAdversarialEdgeCases:
         from impactguard.languages.c import CExtractor
 
         e = CExtractor()
-        e._warned = True
         calls = e.extract_calls(Path("nonexistent_xyz.c"))
         assert calls == []
 
@@ -3006,7 +2993,6 @@ class TestAdversarialEdgeCases:
         from impactguard.languages.java import JavaExtractor
 
         e = JavaExtractor()
-        e._warned = True
         calls = e.extract_calls(Path("nonexistent_xyz.java"))
         assert calls == []
 

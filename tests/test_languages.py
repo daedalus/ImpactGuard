@@ -4,7 +4,7 @@ Covers:
 * LanguageExtractor protocol
 * Language registry (register / lookup / detect)
 * Python extractor (delegates to existing code)
-* TypeScript extractor (tree-sitter and regex paths)
+* TypeScript extractor
 * Pluggable type-compat in compare_signatures.compare()
 * CLI --language flag for extract / extract-calls
 * Config defaults for [impactguard.languages]
@@ -14,9 +14,8 @@ from __future__ import annotations
 
 import json
 import sys
-import warnings
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -234,13 +233,8 @@ class TestTypeScriptExtractorTreeSitter:
 
     @pytest.fixture
     def ts_ext(self):
-        from impactguard.languages.typescript import (
-            _TREE_SITTER_AVAILABLE,
-            TypeScriptExtractor,
-        )
+        from impactguard.languages.typescript import TypeScriptExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-typescript not installed")
         return TypeScriptExtractor()
 
     def test_basic_function(self, tmp_path: Path, ts_ext) -> None:
@@ -373,104 +367,6 @@ class TestTypeScriptExtractorTreeSitter:
         sigs = ts_ext.extract_signatures([str(f)])
         assert len(sigs) == 1
 
-
-# ── TypeScript extractor (regex fallback) ─────────────────────────────────────
-
-
-class TestTypeScriptExtractorRegexFallback:
-    """Tests targeting the regex-based fallback path explicitly."""
-
-    @pytest.fixture
-    def ts_regex(self):
-        """Return TypeScript extractor with tree-sitter patched out."""
-        import impactguard.languages.typescript as ts_mod
-
-        with patch.object(ts_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.typescript import TypeScriptExtractor
-
-            yield TypeScriptExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ts_regex) -> None:
-        f = _write(tmp_path, "api.ts", "function greet(name: string): void {}\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ts_regex.extract_signatures([str(f)])
-        names = [s["name"] for s in sigs]
-        assert "greet" in names
-
-    def test_async_function(self, tmp_path: Path, ts_regex) -> None:
-        f = _write(
-            tmp_path, "a.ts", "async function load(url: string): Promise<void> {}\n"
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ts_regex.extract_signatures([str(f)])
-        assert any(s["is_async"] for s in sigs)
-
-    def test_arrow_function(self, tmp_path: Path, ts_regex) -> None:
-        f = _write(tmp_path, "a.ts", "const double = (n: number): number => n * 2;\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ts_regex.extract_signatures([str(f)])
-        names = [s["name"] for s in sigs]
-        assert "double" in names
-
-    def test_optional_param_regex(self, tmp_path: Path, ts_regex) -> None:
-        f = _write(tmp_path, "a.ts", "function foo(a: string, b?: number): void {}\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ts_regex.extract_signatures([str(f)])
-        sig = next(s for s in sigs if s["name"] == "foo")
-        opt = next(p for p in sig["positional"] if p["name"] == "b")
-        assert opt["has_default"] is True
-
-    def test_rest_param_regex(self, tmp_path: Path, ts_regex) -> None:
-        f = _write(tmp_path, "a.ts", "function baz(...args: string[]): void {}\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ts_regex.extract_signatures([str(f)])
-        assert any(s["vararg"] for s in sigs)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.typescript as ts_mod
-        from impactguard.languages.typescript import TypeScriptExtractor
-
-        f = _write(tmp_path, "a.ts", "function f(): void {}\n")
-        inst = TypeScriptExtractor()  # fresh instance — _warned starts False
-        with patch.object(ts_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
-    def test_no_double_warn(self, tmp_path: Path) -> None:
-        """Warning fires at most once per extractor instance."""
-        import impactguard.languages.typescript as ts_mod
-        from impactguard.languages.typescript import TypeScriptExtractor
-
-        f = _write(tmp_path, "a.ts", "function f(): void {}\n")
-        inst = TypeScriptExtractor()  # fresh instance — _warned starts False
-        with patch.object(ts_mod, "_TREE_SITTER_AVAILABLE", False):
-            with warnings.catch_warnings(record=True) as w:
-                warnings.simplefilter("always")
-                inst.extract_signatures([str(f)])
-                inst.extract_signatures([str(f)])  # second call
-        user_warns = [x for x in w if issubclass(x.category, UserWarning)]
-        assert len(user_warns) == 1
-
-    def test_nonexistent_file_regex(self, ts_regex) -> None:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ts_regex.extract_signatures(["/no/such.ts"])
-        assert sigs == []
-
-    def test_extract_calls_regex(self, tmp_path: Path, ts_regex) -> None:
-        src = "foo(a, b);\nbar();\n"
-        f = _write(tmp_path, "calls.ts", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ts_regex.extract_calls(f)
-        names = [c["name"] for c in calls]
-        assert "foo" in names
-
     def test_parse_union_members(self) -> None:
         from impactguard.languages.typescript import TypeScriptExtractor
 
@@ -480,59 +376,6 @@ class TestTypeScriptExtractorRegexFallback:
         assert ext.parse_union_members("string | null | undefined") == frozenset(
             {"string", "null", "undefined"}
         )
-
-
-# ── TypeScript regex helpers ───────────────────────────────────────────────────
-
-
-class TestTypeScriptRegexHelpers:
-    def test_parse_params_basic(self) -> None:
-        from impactguard.languages.typescript import _parse_ts_params_regex
-
-        pos, vararg = _parse_ts_params_regex("a: string, b: number")
-        assert len(pos) == 2
-        assert pos[0] == {"name": "a", "has_default": False, "type": "string"}
-        assert pos[1] == {"name": "b", "has_default": False, "type": "number"}
-        assert vararg is False
-
-    def test_parse_params_optional(self) -> None:
-        from impactguard.languages.typescript import _parse_ts_params_regex
-
-        pos, _ = _parse_ts_params_regex("a: string, b?: number")
-        assert pos[1]["has_default"] is True
-
-    def test_parse_params_default(self) -> None:
-        from impactguard.languages.typescript import _parse_ts_params_regex
-
-        pos, _ = _parse_ts_params_regex("x: number = 5")
-        assert pos[0]["has_default"] is True
-
-    def test_parse_params_rest(self) -> None:
-        from impactguard.languages.typescript import _parse_ts_params_regex
-
-        pos, vararg = _parse_ts_params_regex("...args: string[]")
-        assert vararg is True
-        assert len(pos) == 0
-
-    def test_parse_params_empty(self) -> None:
-        from impactguard.languages.typescript import _parse_ts_params_regex
-
-        pos, vararg = _parse_ts_params_regex("")
-        assert pos == []
-        assert vararg is False
-
-    def test_top_level_split(self) -> None:
-        from impactguard.languages.typescript import _top_level_split
-
-        # Should not split inside angle brackets
-        parts = _top_level_split("a: Map<string, number>, b: string")
-        assert len(parts) == 2
-
-    def test_top_level_split_nested_parens(self) -> None:
-        from impactguard.languages.typescript import _top_level_split
-
-        parts = _top_level_split("cb: (x: string) => void, y: number")
-        assert len(parts) == 2
 
 
 # ── TypeScript type compat in compare_signatures ──────────────────────────────
@@ -820,10 +663,6 @@ class TestCLILanguageFlag:
         assert rc == 1
 
     def test_extract_typescript_via_registry(self, tmp_path: Path, capsys) -> None:
-        from impactguard.languages.typescript import _TREE_SITTER_AVAILABLE
-
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-typescript not installed")
         f = _write(tmp_path, "api.ts", "export function hello(name: string): void {}\n")
         import argparse
 
@@ -1033,10 +872,8 @@ class TestNewExtractorsProtocol:
 class TestJavaExtractor:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.java import _TREE_SITTER_AVAILABLE, JavaExtractor
+        from impactguard.languages.java import JavaExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-java not installed")
         return JavaExtractor()
 
     def test_basic_method(self, tmp_path: Path, ext) -> None:
@@ -1119,112 +956,14 @@ class TestJavaExtractor:
         assert names == sorted(names)
 
 
-# ── Java extractor regex fallback ─────────────────────────────────────────────
-
-
-class TestJavaExtractorRegexFallback:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.java as java_mod
-
-        with patch.object(java_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.java import JavaExtractor
-
-            yield JavaExtractor()
-
-    def test_basic_method(self, tmp_path: Path, ext) -> None:
-        f = _write(
-            tmp_path, "Foo.java", "public int bar(String x, int y) { return 0; }"
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "bar" for s in sigs)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.java as java_mod
-        from impactguard.languages.java import JavaExtractor
-
-        f = _write(tmp_path, "Foo.java", "public void foo() {}")
-        inst = JavaExtractor()
-        with patch.object(java_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
-    def test_extract_calls_regex(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "T.java", "class T { void run() { foo(1); } }")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "foo" for c in calls)
-
-    # Unterminated parameter list: every word was a regex start position that
-    # scanned to end of input (quadratic). 20k params took ~95s.
-    _LONG_PARAM_COUNT = 20_000
-    _LONG_PARAM_MAX_SECONDS = 5.0
-
-    @pytest.mark.parametrize("sep", [",", ", int "])
-    def test_regression_long_params_not_quadratic(
-        self, tmp_path: Path, ext, sep: str
-    ) -> None:
-        import time
-
-        params = sep.join(f"a{i}" for i in range(self._LONG_PARAM_COUNT))
-        f = _write(tmp_path, "Long.java", f"def f({params}): pass\n")
-        started = time.monotonic()
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert time.monotonic() - started < self._LONG_PARAM_MAX_SECONDS
-        assert sigs == []
-
-    def test_regression_long_params_keeps_methods(self, tmp_path: Path, ext) -> None:
-        garbage = ",".join(f"a{i}" for i in range(self._LONG_PARAM_COUNT))
-        src = (
-            f"def f({garbage}): pass\n"
-            "public Map<String, List<Integer>> m(int x, String y) {}\n"
-        )
-        f = _write(tmp_path, "Mixed.java", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        got = [(s["name"], s["return_type"], s["lineno"], s["exported"]) for s in sigs]
-        assert got == [("m", "Map<String, List<Integer>>", 2, True)]
-
-    @pytest.mark.parametrize(
-        "src",
-        [
-            "x" * _LONG_PARAM_COUNT,
-            "a." * _LONG_PARAM_COUNT,
-            "public " * _LONG_PARAM_COUNT,
-            "x<a, " * _LONG_PARAM_COUNT,
-        ],
-        ids=["long_word", "long_dotted", "many_modifiers", "unclosed_generics"],
-    )
-    def test_regression_no_quadratic_inputs(
-        self, tmp_path: Path, ext, src: str
-    ) -> None:
-        import time
-
-        f = _write(tmp_path, "Adv.java", src)
-        started = time.monotonic()
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert time.monotonic() - started < self._LONG_PARAM_MAX_SECONDS
-        assert sigs == []
-
-
 # ── Go extractor ──────────────────────────────────────────────────────────────
 
 
 class TestGoExtractor:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.go import _TREE_SITTER_AVAILABLE, GoExtractor
+        from impactguard.languages.go import GoExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-go not installed")
         return GoExtractor()
 
     def test_basic_function(self, tmp_path: Path, ext) -> None:
@@ -1301,56 +1040,14 @@ class TestGoExtractor:
         assert names == sorted(names)
 
 
-# ── Go extractor regex fallback ───────────────────────────────────────────────
-
-
-class TestGoExtractorRegexFallback:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.go as go_mod
-
-        with patch.object(go_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.go import GoExtractor
-
-            yield GoExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ext) -> None:
-        f = _write(
-            tmp_path, "main.go", "func Add(x int, y int) int {\n  return x + y\n}"
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "Add" for s in sigs)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.go as go_mod
-        from impactguard.languages.go import GoExtractor
-
-        f = _write(tmp_path, "main.go", "func Foo() {}")
-        inst = GoExtractor()
-        with patch.object(go_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
-    def test_extract_calls_regex(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "m.go", "func main() { foo(1, 2) }")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "foo" for c in calls)
-
-
 # ── Rust extractor ────────────────────────────────────────────────────────────
 
 
 class TestRustExtractor:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.rust import _TREE_SITTER_AVAILABLE, RustExtractor
+        from impactguard.languages.rust import RustExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-rust not installed")
         return RustExtractor()
 
     def test_basic_function(self, tmp_path: Path, ext) -> None:
@@ -1418,56 +1115,14 @@ class TestRustExtractor:
         assert names == sorted(names)
 
 
-# ── Rust extractor regex fallback ─────────────────────────────────────────────
-
-
-class TestRustExtractorRegexFallback:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.rust as rust_mod
-
-        with patch.object(rust_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.rust import RustExtractor
-
-            yield RustExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ext) -> None:
-        f = _write(
-            tmp_path, "lib.rs", "pub fn add(x: i32, y: i32) -> i32 {\n  x + y\n}"
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "add" for s in sigs)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.rust as rust_mod
-        from impactguard.languages.rust import RustExtractor
-
-        f = _write(tmp_path, "lib.rs", "fn foo() {}")
-        inst = RustExtractor()
-        with patch.object(rust_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
-    def test_extract_calls_regex(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "m.rs", "fn main() { foo(1, 2); }")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "foo" for c in calls)
-
-
 # ── C extractor ───────────────────────────────────────────────────────────────
 
 
 class TestCExtractor:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.c import _C_TREE_SITTER_AVAILABLE, CExtractor
+        from impactguard.languages.c import CExtractor
 
-        if not _C_TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-c not installed")
         return CExtractor()
 
     def test_basic_function(self, tmp_path: Path, ext) -> None:
@@ -1518,47 +1173,14 @@ class TestCExtractor:
         assert names == sorted(names)
 
 
-# ── C extractor regex fallback ────────────────────────────────────────────────
-
-
-class TestCExtractorRegexFallback:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.c as c_mod
-
-        with patch.object(c_mod, "_C_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.c import CExtractor
-
-            yield CExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "util.c", "int add(int x, int y) {\n  return x + y;\n}")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "add" for s in sigs)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.c as c_mod
-        from impactguard.languages.c import CExtractor
-
-        f = _write(tmp_path, "util.c", "void foo() {}")
-        inst = CExtractor()
-        with patch.object(c_mod, "_C_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
-
 # ── C++ extractor ─────────────────────────────────────────────────────────────
 
 
 class TestCppExtractor:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.c import _CPP_TREE_SITTER_AVAILABLE, CppExtractor
+        from impactguard.languages.c import CppExtractor
 
-        if not _CPP_TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-cpp not installed")
         return CppExtractor()
 
     def test_basic_function(self, tmp_path: Path, ext) -> None:
@@ -1612,47 +1234,14 @@ class TestCppExtractor:
         assert CppExtractor().parse_union_members("int") == frozenset({"int"})
 
 
-# ── C++ extractor regex fallback ──────────────────────────────────────────────
-
-
-class TestCppExtractorRegexFallback:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.c as c_mod
-
-        with patch.object(c_mod, "_CPP_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.c import CppExtractor
-
-            yield CppExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "util.cpp", "int add(int x, int y) {\n  return x + y;\n}")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "add" for s in sigs)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.c as c_mod
-        from impactguard.languages.c import CppExtractor
-
-        f = _write(tmp_path, "util.cpp", "void foo() {}")
-        inst = CppExtractor()
-        with patch.object(c_mod, "_CPP_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
-
 # ── Ruby extractor ────────────────────────────────────────────────────────────
 
 
 class TestRubyExtractor:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.ruby import _TREE_SITTER_AVAILABLE, RubyExtractor
+        from impactguard.languages.ruby import RubyExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-ruby not installed")
         return RubyExtractor()
 
     def test_basic_method(self, tmp_path: Path, ext) -> None:
@@ -1744,65 +1333,14 @@ class TestRubyExtractor:
         assert sigs[0]["ignored"] is True
 
 
-# ── Ruby extractor regex fallback ─────────────────────────────────────────────
-
-
-class TestRubyExtractorRegexFallback:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.ruby as ruby_mod
-
-        with patch.object(ruby_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.ruby import RubyExtractor
-
-            yield RubyExtractor()
-
-    def test_basic_method(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "greet.rb", "def greet(name)\n  puts name\nend\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "greet" for s in sigs)
-
-    def test_optional_parameter(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "util.rb", "def foo(a, b = 1)\nend\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        sig = next(s for s in sigs if s["name"] == "foo")
-        assert sig["positional"][1]["has_default"] is True
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.ruby as ruby_mod
-        from impactguard.languages.ruby import RubyExtractor
-
-        f = _write(tmp_path, "greet.rb", "def hi; end\n")
-        inst = RubyExtractor()
-        with patch.object(ruby_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
-    def test_extract_calls_regex(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "m.rb", "def run\n  foo(1, 2)\nend\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "foo" for c in calls)
-
-
 # ── JavaScript extractor (tree-sitter path) ───────────────────────────────────
 
 
 class TestJavaScriptExtractorTreeSitter:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.javascript import (
-            _TREE_SITTER_AVAILABLE,
-            JavaScriptExtractor,
-        )
+        from impactguard.languages.javascript import JavaScriptExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-javascript not installed")
         return JavaScriptExtractor()
 
     def test_basic_function(self, tmp_path: Path, ext) -> None:
@@ -1867,70 +1405,6 @@ class TestJavaScriptExtractorTreeSitter:
         ext = get_extractor_by_language("javascript")
         assert ext is not None
 
-
-# ── JavaScript extractor (regex fallback) ────────────────────────────────────
-
-
-class TestJavaScriptExtractorRegex:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.javascript as js_mod
-
-        with patch.object(js_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.javascript import JavaScriptExtractor
-
-            yield JavaScriptExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "api.js", "function greet(name) {}\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "greet" for s in sigs)
-
-    def test_async_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "svc.js", "async function fetch(url) {}\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["is_async"] for s in sigs)
-
-    def test_arrow_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "fn.js", "const double = (n) => n * 2;\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "double" for s in sigs)
-
-    def test_nonexistent_file(self, ext) -> None:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures(["/no/such/file.js"]) == []
-
-    def test_empty_file(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "empty.js", "")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures([str(f)]) == []
-
-    def test_extract_calls(self, tmp_path: Path, ext) -> None:
-        src = "foo(a, b);\n"
-        f = _write(tmp_path, "calls.js", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "foo" for c in calls)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.javascript as js_mod
-        from impactguard.languages.javascript import JavaScriptExtractor
-
-        f = _write(tmp_path, "a.js", "function f() {}\n")
-        inst = JavaScriptExtractor()
-        with patch.object(js_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
     def test_parse_union_members(self) -> None:
         from impactguard.languages.javascript import JavaScriptExtractor
 
@@ -1945,13 +1419,8 @@ class TestJavaScriptExtractorRegex:
 class TestKotlinExtractorTreeSitter:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.kotlin import (
-            _TREE_SITTER_AVAILABLE,
-            KotlinExtractor,
-        )
+        from impactguard.languages.kotlin import KotlinExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-kotlin not installed")
         return KotlinExtractor()
 
     def test_basic_function(self, tmp_path: Path, ext) -> None:
@@ -2011,63 +1480,6 @@ class TestKotlinExtractorTreeSitter:
         ext = get_extractor_by_language("kotlin")
         assert ext is not None
 
-
-# ── Kotlin extractor (regex fallback) ────────────────────────────────────────
-
-
-class TestKotlinExtractorRegex:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.kotlin as kotlin_mod
-
-        with patch.object(kotlin_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.kotlin import KotlinExtractor
-
-            yield KotlinExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "app.kt", "fun greet(name: String): Unit {}\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "greet" for s in sigs)
-
-    def test_suspend_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "svc.kt", "suspend fun fetch(url: String): String {}\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["is_async"] for s in sigs)
-
-    def test_nonexistent_file(self, ext) -> None:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures(["/no/such/file.kt"]) == []
-
-    def test_empty_file(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "empty.kt", "")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures([str(f)]) == []
-
-    def test_extract_calls(self, tmp_path: Path, ext) -> None:
-        src = "fun main() { foo(1, 2) }\n"
-        f = _write(tmp_path, "main.kt", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "foo" for c in calls)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.kotlin as kotlin_mod
-        from impactguard.languages.kotlin import KotlinExtractor
-
-        f = _write(tmp_path, "a.kt", "fun f() {}\n")
-        inst = KotlinExtractor()
-        with patch.object(kotlin_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
     def test_parse_union_members(self) -> None:
         from impactguard.languages.kotlin import KotlinExtractor
 
@@ -2082,13 +1494,8 @@ class TestKotlinExtractorRegex:
 class TestSwiftExtractorTreeSitter:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.swift import (
-            _TREE_SITTER_AVAILABLE,
-            SwiftExtractor,
-        )
+        from impactguard.languages.swift import SwiftExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-swift not installed")
         return SwiftExtractor()
 
     def test_basic_function(self, tmp_path: Path, ext) -> None:
@@ -2149,74 +1556,6 @@ class TestSwiftExtractorTreeSitter:
         ext = get_extractor_by_language("swift")
         assert ext is not None
 
-
-# ── Swift extractor (regex fallback) ─────────────────────────────────────────
-
-
-class TestSwiftExtractorRegex:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.swift as swift_mod
-
-        with patch.object(swift_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.swift import SwiftExtractor
-
-            yield SwiftExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "api.swift", "func greet(name: String) -> Void {}\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "greet" for s in sigs)
-
-    def test_async_function(self, tmp_path: Path, ext) -> None:
-        f = _write(
-            tmp_path, "svc.swift", "async func fetch(url: String) -> String {}\n"
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["is_async"] for s in sigs)
-
-    def test_exported_function(self, tmp_path: Path, ext) -> None:
-        f = _write(
-            tmp_path, "api.swift", 'public func pub(x: Int) -> String { return "" }\n'
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["exported"] for s in sigs)
-
-    def test_nonexistent_file(self, ext) -> None:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures(["/no/such/file.swift"]) == []
-
-    def test_empty_file(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "empty.swift", "")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures([str(f)]) == []
-
-    def test_extract_calls(self, tmp_path: Path, ext) -> None:
-        src = "func main() { foo(1, 2) }\n"
-        f = _write(tmp_path, "main.swift", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "foo" for c in calls)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.swift as swift_mod
-        from impactguard.languages.swift import SwiftExtractor
-
-        f = _write(tmp_path, "a.swift", "func f() {}\n")
-        inst = SwiftExtractor()
-        with patch.object(swift_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
     def test_parse_union_members(self) -> None:
         from impactguard.languages.swift import SwiftExtractor
 
@@ -2231,13 +1570,8 @@ class TestSwiftExtractorRegex:
 class TestZigExtractorTreeSitter:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.zig import (
-            _TREE_SITTER_AVAILABLE,
-            ZigExtractor,
-        )
+        from impactguard.languages.zig import ZigExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-zig not installed")
         return ZigExtractor()
 
     def test_basic_function(self, tmp_path: Path, ext) -> None:
@@ -2290,75 +1624,6 @@ class TestZigExtractorTreeSitter:
         ext = get_extractor_by_language("zig")
         assert ext is not None
 
-
-# ── Zig extractor (regex fallback) ───────────────────────────────────────────
-
-
-class TestZigExtractorRegex:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.zig as zig_mod
-
-        with patch.object(zig_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.zig import ZigExtractor
-
-            yield ZigExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ext) -> None:
-        f = _write(
-            tmp_path,
-            "main.zig",
-            "pub fn add(x: i32, y: i32) i32 {\n  return x + y;\n}\n",
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "add" for s in sigs)
-
-    def test_exported_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "main.zig", "pub fn add(x: i32) i32 { return x; }\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        pub_sigs = [s for s in sigs if s["name"] == "add"]
-        assert pub_sigs[0]["exported"] is True
-
-    def test_private_function(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "main.zig", "fn helper(n: usize) bool { return true; }\n")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert sigs[0]["exported"] is False
-
-    def test_nonexistent_file(self, ext) -> None:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures(["/no/such/file.zig"]) == []
-
-    def test_empty_file(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "empty.zig", "")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures([str(f)]) == []
-
-    def test_extract_calls(self, tmp_path: Path, ext) -> None:
-        src = "pub fn main() void { foo(1, 2); }\n"
-        f = _write(tmp_path, "main.zig", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "foo" for c in calls)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.zig as zig_mod
-        from impactguard.languages.zig import ZigExtractor
-
-        f = _write(tmp_path, "a.zig", "fn f() void {}\n")
-        inst = ZigExtractor()
-        with patch.object(zig_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
     def test_parse_union_members(self) -> None:
         from impactguard.languages.zig import ZigExtractor
 
@@ -2373,13 +1638,8 @@ class TestZigExtractorRegex:
 class TestCSharpExtractorTreeSitter:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.csharp import (
-            _TREE_SITTER_AVAILABLE,
-            CSharpExtractor,
-        )
+        from impactguard.languages.csharp import CSharpExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-c-sharp not installed")
         return CSharpExtractor()
 
     def test_basic_method(self, tmp_path: Path, ext) -> None:
@@ -2441,57 +1701,6 @@ class TestCSharpExtractorTreeSitter:
         ext = get_extractor_by_language("csharp")
         assert ext is not None
 
-
-# ── C# extractor (regex fallback) ────────────────────────────────────────────
-
-
-class TestCSharpExtractorRegex:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.csharp as csharp_mod
-
-        with patch.object(csharp_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.csharp import CSharpExtractor
-
-            yield CSharpExtractor()
-
-    def test_basic_method(self, tmp_path: Path, ext) -> None:
-        src = "public int Bar(string x, int y) { return 0; }\n"
-        f = _write(tmp_path, "Foo.cs", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "Bar" for s in sigs)
-
-    def test_nonexistent_file(self, ext) -> None:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures(["/no/such/file.cs"]) == []
-
-    def test_empty_file(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "empty.cs", "")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures([str(f)]) == []
-
-    def test_extract_calls(self, tmp_path: Path, ext) -> None:
-        src = "void Run() { Foo(1, 2); }\n"
-        f = _write(tmp_path, "t.cs", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "Foo" for c in calls)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.csharp as csharp_mod
-        from impactguard.languages.csharp import CSharpExtractor
-
-        f = _write(tmp_path, "a.cs", "public void F() {}\n")
-        inst = CSharpExtractor()
-        with patch.object(csharp_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
-
     def test_parse_union_members(self) -> None:
         from impactguard.languages.csharp import CSharpExtractor
 
@@ -2505,13 +1714,8 @@ class TestCSharpExtractorRegex:
 class TestHaskellExtractorTreeSitter:
     @pytest.fixture
     def ext(self):
-        from impactguard.languages.haskell import (
-            _TREE_SITTER_AVAILABLE,
-            HaskellExtractor,
-        )
+        from impactguard.languages.haskell import HaskellExtractor
 
-        if not _TREE_SITTER_AVAILABLE:
-            pytest.skip("tree-sitter-haskell not installed")
         return HaskellExtractor()
 
     def test_basic_function(self, tmp_path: Path, ext) -> None:
@@ -2564,67 +1768,6 @@ class TestHaskellExtractorTreeSitter:
 
         ext = get_extractor_by_language("haskell")
         assert ext is not None
-
-
-# ── Haskell extractor (regex fallback) ───────────────────────────────────────
-
-
-class TestHaskellExtractorRegex:
-    @pytest.fixture
-    def ext(self):
-        import impactguard.languages.haskell as haskell_mod
-
-        with patch.object(haskell_mod, "_TREE_SITTER_AVAILABLE", False):
-            from impactguard.languages.haskell import HaskellExtractor
-
-            yield HaskellExtractor()
-
-    def test_basic_function(self, tmp_path: Path, ext) -> None:
-        src = 'greet :: String -> String\ngreet name = "Hello, " ++ name\n'
-        f = _write(tmp_path, "app.hs", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        assert any(s["name"] == "greet" for s in sigs)
-
-    def test_type_sig_used_as_return_type(self, tmp_path: Path, ext) -> None:
-        src = "foo :: Int -> Bool\nfoo x = x > 0\n"
-        f = _write(tmp_path, "app.hs", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            sigs = ext.extract_signatures([str(f)])
-        sig = next((s for s in sigs if s["name"] == "foo"), None)
-        assert sig is not None
-        assert sig["return_type"] == "Int -> Bool"
-
-    def test_nonexistent_file(self, ext) -> None:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures(["/no/such/file.hs"]) == []
-
-    def test_empty_file(self, tmp_path: Path, ext) -> None:
-        f = _write(tmp_path, "empty.hs", "")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert ext.extract_signatures([str(f)]) == []
-
-    def test_extract_calls(self, tmp_path: Path, ext) -> None:
-        src = 'main = putStrLn "hello"\n'
-        f = _write(tmp_path, "main.hs", src)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            calls = ext.extract_calls(f)
-        assert any(c["name"] == "putStrLn" for c in calls)
-
-    def test_warns_when_tree_sitter_missing(self, tmp_path: Path) -> None:
-        import impactguard.languages.haskell as haskell_mod
-        from impactguard.languages.haskell import HaskellExtractor
-
-        f = _write(tmp_path, "a.hs", "foo x = x\n")
-        inst = HaskellExtractor()
-        with patch.object(haskell_mod, "_TREE_SITTER_AVAILABLE", False):
-            with pytest.warns(UserWarning, match="tree-sitter"):
-                inst.extract_signatures([str(f)])
 
     def test_parse_union_members(self) -> None:
         from impactguard.languages.haskell import HaskellExtractor

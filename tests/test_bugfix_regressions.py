@@ -339,7 +339,8 @@ def test_call_graph_resolves_nested_dotted_import(tmp_path: Path) -> None:
 # ── shared helpers / hooks ────────────────────────────────────────────────────
 
 
-def test_shared_imports_without_tree_sitter() -> None:
+def test_shared_requires_tree_sitter() -> None:
+    """tree-sitter is a hard dependency: importing without it must fail."""
     import sys
 
     code = (
@@ -350,11 +351,30 @@ def test_shared_imports_without_tree_sitter() -> None:
         "        raise ImportError(name)\n"
         "    return real(name, *a, **k)\n"
         "builtins.__import__ = fake\n"
-        "import impactguard.languages.lib.shared as s\n"
-        "assert s._TREE_SITTER_AVAILABLE is False\n"
+        "import impactguard.languages.lib.shared\n"
     )
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    assert proc.returncode == 0, proc.stderr
+    assert proc.returncode != 0
+    assert "ImportError: tree_sitter" in proc.stderr
+
+
+def test_extractor_requires_grammar() -> None:
+    """A missing grammar package must fail the import, not degrade silently."""
+    import sys
+
+    code = (
+        "import builtins\n"
+        "real = builtins.__import__\n"
+        "def fake(name, *a, **k):\n"
+        "    if name == 'tree_sitter_go':\n"
+        "        raise ImportError(name)\n"
+        "    return real(name, *a, **k)\n"
+        "builtins.__import__ = fake\n"
+        "import impactguard.languages\n"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert proc.returncode != 0
+    assert "ImportError: tree_sitter_go" in proc.stderr
 
 
 def test_post_commit_hook_restores_env_on_early_return() -> None:

@@ -5,13 +5,12 @@ language extractor files in the languages/ directory.
 """
 
 import functools
-import logging
 import re
-import warnings
-from bisect import bisect_left
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
+
+import tree_sitter
 
 # ── Ignore-comment tag ──────────────────────────────────────────────────────
 
@@ -48,21 +47,6 @@ def has_ignore_comment_fallback(lines: Sequence[str], lineno: int) -> bool:
     return False
 
 
-def make_line_lookup(source: str) -> Callable[[int], int]:
-    """Build ``line_of(pos)``: the 1-based line of offset *pos* in *source*.
-
-    One O(len) pass indexes the newline offsets; each lookup is a bisect.
-    Replaces repeated ``source.count("\\n", 0, pos)`` prefix rescans inside
-    regex loops, which cost O(matches x file length).
-    """
-    positions = [i for i, ch in enumerate(source) if ch == "\n"]
-
-    def line_of(pos: int) -> int:
-        return bisect_left(positions, pos) + 1
-
-    return line_of
-
-
 @functools.lru_cache(maxsize=16)
 def _source_lines(source_bytes: bytes) -> tuple[str, ...]:
     r"""Split *source_bytes* into lines the way tree-sitter numbers rows.
@@ -83,48 +67,26 @@ def has_ignore_comment(source_bytes: bytes, lineno_0based: int) -> bool:
     return has_ignore_comment_fallback(lines, lineno_0based + 1)
 
 
-# ── Common regex patterns (previously duplicated 12 times each) ──────────────
-
-# Matches function calls: ``name(args)``
-call_re = re.compile(r"\b(?P<name>\w+)\s*\((?P<args>[^)]*)\)")
-
-# Language-specific keywords (override in language files as needed)
-_COMMON_KEYWORDS: frozenset[str] = frozenset()
-
-
 # ── Tree-sitter parser factory ─────────────────────────────────────────────
-
-_TREE_SITTER_AVAILABLE = False
-_TreeSitterParser: Any | None = None
-try:
-    import tree_sitter
-
-    _TreeSitterParser = tree_sitter.Parser
-    _TREE_SITTER_AVAILABLE = True
-except ImportError:
-    logging.getLogger("impactguard.languages").debug(
-        "tree-sitter not available; regex-based fallback will be used"
-    )
 
 
 def make_parser(language_name: str, language_object: Any) -> Any:
     """Create a tree-sitter parser for the given language.
 
     Args:
-        language_name: Human-readable language name (for warning messages)
+        language_name: Human-readable language name (for error messages)
         language_object: The tree-sitter language object (e.g., tree_sitter_java.language())
 
     Returns:
-        Configured Parser instance, or None if tree-sitter is not available
+        Configured Parser instance.
+
+    Raises:
+        RuntimeError: If the grammar cannot be loaded into a parser.
     """
-    if not _TREE_SITTER_AVAILABLE or _TreeSitterParser is None:
-        return None
     try:
-        parser = _TreeSitterParser(language_object)
-        return parser
-    except Exception as e:
-        warnings.warn(f"Failed to create {language_name} parser: {e}", stacklevel=2)
-        return None
+        return tree_sitter.Parser(language_object)
+    except (TypeError, ValueError) as e:
+        raise RuntimeError(f"Failed to create {language_name} parser: {e}") from e
 
 
 # ── Registration helper (previously duplicated 13 times) ───────────────────
@@ -139,159 +101,6 @@ def register_extractor(extractor_instance: Any) -> None:
     from .registry import register
 
     register(extractor_instance)
-
-
-# ── Regex fallback — known failure modes per language ─────────────────────
-#
-# When tree-sitter is absent, each language falls back to regex-based
-# extraction.  These patterns are the most common constructs that regex
-# cannot reliably handle, listed so users can judge the risk for their
-# codebase without installing tree-sitter first.
-
-_REGEX_WEAKNESSES: dict[str, str] = {
-    "C": "function pointers, typedef aliases, K&R-style declarations, "
-    "nested macros expanding to function-like constructs",
-    "C#": "generic methods (Foo<T>), lambda expressions, extension methods, "
-    "ref/out/in parameter modifiers, nested partial classes",
-    "C++": "templates (including variadic), function-style macros, operator "
-    "overloads, lambda expressions, constexpr/consteval specifiers, "
-    "SFINAE and enable_if constructs",
-    "Go": "generic functions (func Foo[T any]), method receivers on generic "
-    "types, embedded interfaces, multiline parameter lists",
-    "Haskell": "typeclass constraints in signatures, GADTs, pattern synonym "
-    "type signatures, multiline type annotations, fixity declarations",
-    "Java": "generic type parameters (<T>), wildcard bounds, annotation-heavy "
-    "declarations, default methods in interfaces, varargs combined with "
-    "generics, multiline throws clauses",
-    "JavaScript": "arrow-function-as-type annotations (JSDoc), `@type` "
-    "imports, TS-in-JS typedefs, callable-object signatures, destructured "
-    "parameter patterns, variadic catch bindings",
-    "Kotlin": "inline/reified type parameters, extension functions with "
-    "receiver types, multiline lambda signatures, context receivers, "
-    "suspend/operator/infix modifiers, default-parameter expressions",
-    "Ruby": "keyword-argument destructuring, block parameters with shadowed "
-    "outer variables, multiline parameter spans across `do...end`, method "
-    "names with non-alphanumeric characters (!, ?, =), singleton-method "
-    "definitions on literals",
-    "Rust": "generic type parameters with trait bounds, impl Trait in "
-    "argument/return position, lifetime annotations, async fn within impl "
-    "blocks, macro-generated functions, const generics, where clauses",
-    "Swift": "generic where clauses, opaque result types (some), protocol "
-    "associatedtype requirements, multiline parameter labels, inout "
-    "parameters, async/await specifiers, closure parameter shorthand",
-    "TypeScript": "generic constraints (extends keyof), conditional types, "
-    "mapped types, template literal types, overloaded function signatures, "
-    "decorators with complex arguments, multiline type annotations",
-    "Zig": "comptime parameters, generic function declarations, multiline "
-    "parameter lists, function returning error union types, inline/export/"
-    "extern calling convention specifiers",
-}
-
-
-def warn_if_no_tree_sitter(self: Any, language_name: str, package_name: str) -> None:
-    """Warn if tree-sitter is not available (calls warn only once).
-
-    Includes language-specific known regex failure modes so users can judge
-    how incomplete their results might be.
-
-    Note: The caller should check the language-specific availability flag
-    before calling this function.
-
-    Args:
-        self: The extractor instance (checks/stores self._warned)
-        language_name: Human-readable language name (e.g., "Java")
-        package_name: PyPI package name (e.g., "tree-sitter-java")
-    """
-    if not getattr(self, "_warned", False):
-        weaknesses = _REGEX_WEAKNESSES.get(language_name, "complex function signatures")
-        warnings.warn(
-            f"tree-sitter and {package_name} are not installed; "
-            f"{language_name} extraction will use a regex-based fallback.\n\n"
-            f"Known patterns the regex fallback misses or misparses:\n"
-            f"  {weaknesses}\n\n"
-            "Install the 'languages' extra for full support:\n"
-            "  pip install 'impactguard[languages]'",
-            UserWarning,
-            stacklevel=3,
-        )
-        self._warned = True
-
-
-# ── Regex extraction per-file count logging ────────────────────────────────
-#
-# Each language has a simple heuristic pattern that counts how many function-
-# like definitions *could* be in a file.  When the regex fallback extracts
-# significantly fewer, a warning is emitted per file so users know what they
-# may be missing.
-
-_log = logging.getLogger("impactguard.languages")
-
-_REGEX_ESTIMATORS: dict[str, re.Pattern] = {
-    "C": re.compile(r"\b\w+\s+\w+\s*\("),
-    "C#": re.compile(r"(?:public|private|protected|internal|static|)\s*\w+\s+\w+\s*\("),
-    "C++": re.compile(r"\b\w+\s+\w+\s*\("),
-    "Go": re.compile(r"\bfunc\s+\w+\s*\("),
-    "Haskell": re.compile(r"^\s*\w+\s+::", re.MULTILINE),
-    "Java": re.compile(r"(?:public|private|protected|static|\w+\s+)\w+\s+\w+\s*\("),
-    "JavaScript": re.compile(r"\bfunction\s+\w+\s*\("),
-    "Kotlin": re.compile(r"\bfun\s+\w+"),
-    "Ruby": re.compile(r"\bdef\s+\w+"),
-    "Rust": re.compile(r"\bfn\s+\w+"),
-    "Swift": re.compile(r"\bfunc\s+\w+"),
-    "TypeScript": re.compile(r"\bfunction\s+\w+\s*\("),
-    "Zig": re.compile(r"\bfn\s+\w+"),
-}
-
-
-def log_regex_extraction(
-    language_name: str,
-    files: list[str],
-    result: list[dict[str, Any]],
-) -> None:
-    """Log per-file regex extraction results with an estimated baseline.
-
-    Groups extracted signatures by file, counts how many the regex extractor
-    found per file, and compares against a simple heuristic estimate.  Emits a
-    :func:`warnings.warn` when the extracted count is significantly lower than
-    the estimate (≤70%), helping users identify files where the regex fallback
-    may have missed many signatures.  Otherwise logs at ``INFO`` level.
-
-    Args:
-        language_name: Human-readable language name (e.g., ``"JavaScript"``).
-        files: List of absolute file paths that were processed.
-        result: The extracted signature dictionaries from ``_extract_with_regex``.
-    """
-    from collections import Counter
-
-    counts = Counter(sig.get("file", "") for sig in result)
-
-    for f in files:
-        try:
-            path = Path(f)
-            source = path.read_text(errors="replace")
-        except OSError:
-            continue
-        fname = path.name
-        file_count = counts.get(fname, 0)
-        estimator = _REGEX_ESTIMATORS.get(language_name)
-        estimated = len(estimator.findall(source)) if estimator else 0
-
-        if estimated and file_count < estimated * 0.7:
-            warnings.warn(
-                f"Regex fallback [{language_name}] extracted {file_count}/{estimated} "
-                f"signatures from {f} — may miss complex definitions. "
-                f"Install tree-sitter packages for full coverage.",
-                UserWarning,
-                stacklevel=2,
-            )
-        else:
-            _log.info(
-                "Regex fallback [%s] extracted %d/%d signatures from %s",
-                language_name,
-                file_count,
-                estimated or "?",
-                f,
-            )
 
 
 # ── Signature dictionary constructor ──────────────────────────────────────
@@ -358,22 +167,6 @@ def make_call_dict(
         "has_kwargs": False,
         "file": file,
     }
-
-
-def dedupe_signatures_by_fqname(
-    signatures: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Deduplicate signature dicts by ``fqname`` and return sorted output."""
-    seen: set[str] = set()
-    unique: list[dict[str, Any]] = []
-    for sig in signatures:
-        fqname = sig["fqname"]
-        if fqname not in seen:
-            seen.add(fqname)
-            unique.append(sig)
-
-    unique.sort(key=lambda x: x["fqname"])
-    return unique
 
 
 def split_pipe_union_members(type_str: str) -> frozenset[str]:
@@ -546,12 +339,7 @@ def extract_calls_with_tree_sitter(
     Returns:
         List of call-site dictionaries.
     """
-    if not _TREE_SITTER_AVAILABLE:
-        return []
-
     parser = make_parser(language_name, language_object)
-    if parser is None:
-        return []
 
     try:
         source = path.read_bytes()

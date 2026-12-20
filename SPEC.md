@@ -8,7 +8,7 @@ ImpactGuard is a lightweight multi-language API impact analyzer. It tracks funct
 
 ### In Scope
 
-- AST-based signature extraction from Python (`ast` stdlib) and tree-sitter grammars (TypeScript, JavaScript, Java, Kotlin, Go, Rust, Swift, C, C++, C#, Ruby, Haskell, Zig) with regex fallback
+- AST-based signature extraction from Python (`ast` stdlib) and tree-sitter grammars (TypeScript, JavaScript, Java, Kotlin, Go, Rust, Swift, C, C++, C#, Ruby, Haskell, Zig)
 - Semantic comparison between signature snapshots (breaking vs non-breaking changes)
 - Call-site extraction and impact analysis
 - Type-aware module analysis with scope tracking
@@ -42,19 +42,19 @@ ImpactGuard is a lightweight multi-language API impact analyzer. It tracks funct
 | Language | Extensions | Backend |
 |---|---|---|
 | Python | `.py` | `ast` (stdlib) |
-| TypeScript | `.ts`, `.tsx` | tree-sitter / regex fallback |
-| JavaScript | `.js`, `.mjs`, `.cjs` | tree-sitter / regex fallback |
-| Java | `.java` | tree-sitter / regex fallback |
-| Kotlin | `.kt`, `.kts` | tree-sitter / regex fallback |
-| Go | `.go` | tree-sitter / regex fallback |
-| Rust | `.rs` | tree-sitter / regex fallback |
-| Swift | `.swift` | tree-sitter / regex fallback |
-| C | `.c`, `.h` | tree-sitter / regex fallback |
-| C++ | `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx` | tree-sitter / regex fallback |
-| C# | `.cs` | tree-sitter / regex fallback |
-| Ruby | `.rb` | tree-sitter / regex fallback |
-| Haskell | `.hs`, `.lhs` | tree-sitter / regex fallback |
-| Zig | `.zig` | tree-sitter / regex fallback |
+| TypeScript | `.ts`, `.tsx` | tree-sitter |
+| JavaScript | `.js`, `.mjs`, `.cjs` | tree-sitter |
+| Java | `.java` | tree-sitter |
+| Kotlin | `.kt`, `.kts` | tree-sitter |
+| Go | `.go` | tree-sitter |
+| Rust | `.rs` | tree-sitter |
+| Swift | `.swift` | tree-sitter |
+| C | `.c`, `.h` | tree-sitter |
+| C++ | `.cpp`, `.hpp`, `.cc`, `.cxx`, `.hxx` | tree-sitter |
+| C# | `.cs` | tree-sitter |
+| Ruby | `.rb` | tree-sitter |
+| Haskell | `.hs`, `.lhs` | tree-sitter |
+| Zig | `.zig` | tree-sitter |
 
 ## Public API
 
@@ -663,7 +663,7 @@ Validate with: `impactguard validate-config`
 13. **Missing baseline**: `compare_with_baseline()` raises `FileNotFoundError`
 14. **Non-semver current_version**: `_increment()` appends `-next` instead of failing
 15. **FQN basename collision**: Without `base_path`, fqnames use file basename. For monorepos, pass `base_path=<project_root>` to `extract()` so fqnames are project-relative paths.
-16. **Tree-sitter package missing**: Falls back to regex extraction with `UserWarning`
+16. **Tree-sitter package missing**: Import fails with `ImportError` (grammars are required dependencies)
 17. **Unknown file extension**: File is skipped with a warning message
 18. **`--pipe` with no stdin**: Exits with error message
 19. **`--watch` with no changes**: Blocks until file change detected
@@ -680,7 +680,7 @@ Validate with: `impactguard validate-config`
 ### Constraints
 
 - Python 3.11+ (uses `ast` features + `ast.unparse`)
-- Tree-sitter backends require `tree-sitter>=0.23` + grammar packages (`pip install "impactguard[languages]"`)
+- Tree-sitter backends: `tree-sitter>=0.23` + grammar packages (required dependencies)
 - CST patching: `libcst>=0.4.0`
 - Git hooks: `pre-commit>=4.6.0`, `pyyaml>=6.0`
 - No network access required

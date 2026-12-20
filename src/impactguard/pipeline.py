@@ -6,7 +6,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import warnings
 from pathlib import Path
 from typing import Any
 
@@ -105,30 +104,6 @@ def _group_files_by_extractor(files: list[str]) -> dict[str, tuple[Any, list[str
     return groups
 
 
-def _process_extraction_warnings(
-    caught: list[warnings.WarningMessage],
-    lang_files: list[str],
-    stats: dict[str, int] | None,
-    events: list[dict[str, str]] | None,
-) -> None:
-    """Record extraction warnings from the warnings context manager."""
-    for w in caught:
-        msg = str(w.message)
-        if "regex-based fallback" not in msg:
-            continue
-        if stats is not None:
-            stats["fallback_used"] = stats.get("fallback_used", 0) + 1
-        if events is not None:
-            events.append(
-                {
-                    "level": "warning",
-                    "kind": "fallback_used",
-                    "file": _summarize_files(lang_files),
-                    "message": msg,
-                }
-            )
-
-
 # Errors a single malformed or pathological source file may raise during
 # extraction.  ``RecursionError`` comes from recursive AST/tree-sitter walks
 # over very deeply nested code (e.g. generated array literals).
@@ -172,13 +147,8 @@ def _run_extractor(
     extractor: Any,
     files: list[str],
     kwargs: dict[str, Any],
-    stats: dict[str, int] | None,
-    events: list[dict[str, str]] | None,
 ) -> list[dict[str, Any]]:
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        extracted: list[dict[str, Any]] = extractor.extract_signatures(files, **kwargs)
-    _process_extraction_warnings(caught, files, stats, events)
+    extracted: list[dict[str, Any]] = extractor.extract_signatures(files, **kwargs)
     return extracted
 
 
@@ -203,7 +173,7 @@ def _extract_group(
     if supports_strict:
         kwargs["strict"] = True
     try:
-        return _run_extractor(extractor, lang_files, kwargs, stats, events)
+        return _run_extractor(extractor, lang_files, kwargs)
     except _EXTRACTION_ERRORS as exc:
         if len(lang_files) <= 1:
             _record_extraction_failure(extractor, lang_files, exc, stats, events)
@@ -219,7 +189,7 @@ def _extract_group(
     results: list[dict[str, Any]] = []
     for file in lang_files:
         try:
-            results.extend(_run_extractor(extractor, [file], kwargs, stats, events))
+            results.extend(_run_extractor(extractor, [file], kwargs))
         except _EXTRACTION_ERRORS as exc:
             _record_extraction_failure(extractor, [file], exc, stats, events)
     return results
@@ -470,23 +440,9 @@ def _extract_non_python_calls(
     stats: dict[str, int],
     events: list[dict[str, str]],
 ) -> None:
-    """Extract non-Python call sites and track fallback warnings."""
+    """Extract non-Python call sites, recording extraction failures."""
     try:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            all_calls.extend(extractor.extract_calls(Path(file_path)))
-        for warning in caught:
-            message = str(warning.message)
-            if "regex-based fallback" not in message:
-                continue
-            stats["fallback_used"] += 1
-            _append_analysis_event(
-                events,
-                level="warning",
-                kind="fallback_used",
-                file=file_path,
-                message=message,
-            )
+        all_calls.extend(extractor.extract_calls(Path(file_path)))
     except _EXTRACTION_ERRORS as exc:
         stats["call_extraction_failures"] += 1
         _append_analysis_event(

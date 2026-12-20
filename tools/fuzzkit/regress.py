@@ -232,23 +232,6 @@ def _reg_long_chain(rng: random.Random, workdir: Path) -> RegressionCheck:
     return check
 
 
-def _has_grammar(lang: str) -> bool:
-    """Return True when *lang*'s tree-sitter grammar is installed.
-
-    True when *lang*'s tree-sitter grammar is installed (else the extractor
-    runs its regex fallback).
-    """
-    import importlib.util
-
-    module = {"csharp": "tree_sitter_c_sharp"}.get(lang, f"tree_sitter_{lang}")
-    try:
-        return importlib.util.find_spec("tree_sitter") is not None and (
-            importlib.util.find_spec(module) is not None
-        )
-    except (ImportError, ValueError):
-        return False
-
-
 def _reg_chained_callee(rng: random.Random, workdir: Path) -> RegressionCheck:
     """Chained calls ``g()()()...`` must resolve without overflowing.
 
@@ -265,10 +248,6 @@ def _reg_chained_callee(rng: random.Random, workdir: Path) -> RegressionCheck:
         extractor = require_extractor(lang)
         names = {c["name"] for c in extractor.extract_calls(path)}
         allowed = {"g"}
-        if not _has_grammar(lang):
-            # Without the tree-sitter grammar the regex fallback also
-            # (lossily, by design) reports the ``outer(`` definition.
-            allowed.add("outer")
         if names - allowed or "g" not in names:
             return f"{lang}: unexpected call names {sorted(names)[:5]}"
         return None
@@ -788,43 +767,6 @@ def _reg_cache_roundtrip(rng: random.Random, workdir: Path) -> RegressionCheck:
     return check
 
 
-# Unterminated runs that made the Java regex fallback quadratic, by shape.
-_JAVA_RUNS: dict[str, Callable[[int], str]] = {
-    "params": lambda n: "def f(" + ",".join(f"a{i}" for i in range(n)) + "): pass",
-    "typed": lambda n: "f(" + ", ".join(f"int a{i}" for i in range(n)),
-    "word": lambda n: "x" * n,
-    "dotted": lambda n: "a." * n,
-    "modifiers": lambda n: "public " * n,
-    "generics": lambda n: "x<a, " * n,
-}
-
-
-def _reg_java_regex_run(rng: random.Random, workdir: Path) -> RegressionCheck:
-    """An unterminated run must not stall the Java regex fallback.
-
-    Session bug: ``_METHOD_RE`` scanned to end of input from every word (20k
-    params took ~95s; the campaign's slowness oracle flags it).  Oracle:
-    prepending the run as its own line keeps the same (name, line+1) set.
-    """
-    from impactguard.languages.java import _extract_with_regex
-
-    names = [_rand_ident(rng) + str(i) for i in range(rng.randint(1, 4))]
-    base = _build_source("java", names, set())
-    run = _JAVA_RUNS[rng.choice(sorted(_JAVA_RUNS))](rng.randint(8_000, 20_000))
-
-    def check() -> str | None:
-        a, b = workdir / "base.java", workdir / "base_run.java"
-        a.write_text(base)
-        b.write_text(run + "\n" + base)
-        before = {(s["name"], s["lineno"] + 1) for s in _extract_with_regex([str(a)])}
-        after = {(s["name"], s["lineno"]) for s in _extract_with_regex([str(b)])}
-        if after != before:
-            return f"java regex: run changed signatures: {sorted(before)} -> {sorted(after)}"
-        return None
-
-    return check
-
-
 # ── tool regressions (tools/scan_use_before_def.py, tools/lint_ratchet.sh) ──
 
 SCANNER = REPO / "tools" / "scan_use_before_def.py"
@@ -984,7 +926,6 @@ REGRESSION_MUTATORS: dict[
     "diff_quoted_path": _reg_diff_quoted_path,
     "diff_repeated_file": _reg_diff_repeated_file,
     "malformed_neighbour": _reg_malformed_neighbour,
-    "java_regex_run": _reg_java_regex_run,
     "deep_malformed_entry": _reg_deep_malformed_entry,
     "changelog_optional_param": _reg_changelog_optional_param,
     "scan_except_scope": _reg_scan_except_scope,

@@ -19,8 +19,7 @@ Quickstart::
 Supported languages (built-in):
 
 * **python** — ``.py`` files, via the existing ``ast``-based extractors.
-* **typescript** — ``.ts`` / ``.tsx`` files, via tree-sitter (preferred) or
-  a regex fallback.
+* **typescript** — ``.ts`` / ``.tsx`` files, via tree-sitter.
 
 New languages can be added by:
 

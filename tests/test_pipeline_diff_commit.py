@@ -898,7 +898,7 @@ class TestMultiLanguageDiff:
         ts_file.write_text("function greet(name: string): string { return name; }\n")
 
         sigs = _extract_by_language([str(ts_file)])
-        # The TypeScript extractor (tree-sitter or regex fallback) should find greet
+        # The TypeScript extractor should find greet
         assert any(s["name"] == "greet" for s in sigs)
 
     def test_extract_by_language_skips_unsupported(self, tmp_path):

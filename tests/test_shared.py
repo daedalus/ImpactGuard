@@ -18,26 +18,14 @@ def _make_node(type_: str, **kwargs) -> MagicMock:
 # ── make_parser ────────────────────────────────────────────────────────────
 
 
-def test_make_parser_not_available():
+def test_make_parser_invalid_language_raises():
     from impactguard.languages.lib.shared import make_parser
 
-    with patch("impactguard.languages.lib.shared._TREE_SITTER_AVAILABLE", False):
-        result = make_parser("test", MagicMock())
-        assert result is None
-
-
-def test_make_parser_exception():
-    from impactguard.languages.lib.shared import make_parser
-
-    bad_lang = MagicMock(side_effect=RuntimeError("parser creation failed"))
-    with patch("impactguard.languages.lib.shared._TreeSitterParser", bad_lang):
-        result = make_parser("test", MagicMock())
-        assert result is None
+    with pytest.raises(RuntimeError, match="Failed to create test parser"):
+        make_parser("test", object())
 
 
 def test_make_parser_success():
-    pytest.importorskip("tree_sitter")
-    pytest.importorskip("tree_sitter_c")
     from tree_sitter import Language as TSLanguage
     from tree_sitter_c import language as c_language
 
@@ -321,36 +309,18 @@ def test_count_call_args_include_no_types():
 # ── extract_calls_with_tree_sitter ────────────────────────────────────────
 
 
-def test_extract_calls_not_available():
-    from impactguard.languages.lib.shared import extract_calls_with_tree_sitter
-
-    with patch("impactguard.languages.lib.shared._TREE_SITTER_AVAILABLE", False):
-        result = extract_calls_with_tree_sitter(Path("/x"), "test", MagicMock())
-        assert result == []
-
-
-def test_extract_calls_no_parser():
-    from impactguard.languages.lib.shared import extract_calls_with_tree_sitter
-
-    with patch("impactguard.languages.lib.shared._TREE_SITTER_AVAILABLE", True):
-        with patch("impactguard.languages.lib.shared.make_parser", return_value=None):
-            result = extract_calls_with_tree_sitter(Path("/x"), "test", MagicMock())
-            assert result == []
-
-
 def test_extract_calls_read_error(tmp_path):
+    from tree_sitter import Language as TSLanguage
+    from tree_sitter_c import language as c_language
+
     from impactguard.languages.lib.shared import extract_calls_with_tree_sitter
 
     missing = tmp_path / "nonexistent.txt"
-
-    with patch("impactguard.languages.lib.shared._TREE_SITTER_AVAILABLE", True):
-        result = extract_calls_with_tree_sitter(missing, "test", MagicMock())
-        assert result == []
+    result = extract_calls_with_tree_sitter(missing, "c", TSLanguage(c_language()))
+    assert result == []
 
 
 def test_extract_calls_with_real_c_parser(tmp_path):
-    pytest.importorskip("tree_sitter")
-    pytest.importorskip("tree_sitter_c")
     from tree_sitter import Language as TSLanguage
     from tree_sitter_c import language as c_language
 
@@ -369,20 +339,6 @@ def test_extract_calls_with_real_c_parser(tmp_path):
     assert result[0]["name"] == "bar"
 
 
-# ── _first_ident ──────────────────────────────────────────────────────────
-
-
-def test_extract_calls_with_first_ident_fallback(tmp_path):
-    from impactguard.languages.lib.shared import extract_calls_with_tree_sitter
-
-    with patch("impactguard.languages.lib.shared._TREE_SITTER_AVAILABLE", True):
-        with patch("impactguard.languages.lib.shared.make_parser", return_value=None):
-            result = extract_calls_with_tree_sitter(
-                Path("/nonexistent"), "test", MagicMock()
-            )
-            assert result == []
-
-
 # ── register_extractor ────────────────────────────────────────────────────
 
 
@@ -393,28 +349,3 @@ def test_register_extractor():
         instance = MagicMock()
         register_extractor(instance)
         mock_reg.assert_called_once_with(instance)
-
-
-# ── warn_if_no_tree_sitter ────────────────────────────────────────────────
-
-
-def test_warn_if_no_tree_sitter_already_warned():
-    from impactguard.languages.lib.shared import warn_if_no_tree_sitter
-
-    obj = MagicMock()
-    obj._warned = True
-
-    with patch("warnings.warn") as mock_warn:
-        warn_if_no_tree_sitter(obj, "TestLang", "tree-sitter-test")
-        mock_warn.assert_not_called()
-
-
-def test_warn_if_no_tree_sitter_first_time():
-    from impactguard.languages.lib.shared import warn_if_no_tree_sitter
-
-    with patch("warnings.warn") as mock_warn:
-        obj = MagicMock()
-        obj._warned = False
-        warn_if_no_tree_sitter(obj, "TestLang", "tree-sitter-test")
-        mock_warn.assert_called_once()
-        assert obj._warned is True
