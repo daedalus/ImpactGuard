@@ -9,6 +9,7 @@ import importlib.util
 import os
 import random
 import re
+import shutil
 import stat
 import string
 import subprocess  # nosec B404: runs the repo's own ratchet script
@@ -914,6 +915,74 @@ def _reg_ratchet_crash(rng: random.Random, workdir: Path) -> RegressionCheck:
     return check
 
 
+_STAGED_LOSSES = ("delete", "empty", "move")
+
+
+def _run_git(repo: Path, *args: str) -> None:
+    subprocess.run(  # nosec B603 B607
+        ["git", "-c", "user.name=f", "-c", "user.email=f@example.com", *args],
+        cwd=repo,
+        env=_no_git_env(),
+        check=True,
+        capture_output=True,
+    )
+
+
+def _no_git_env() -> dict[str, str]:
+    """The environment without an outer git's or hook's variables."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.pop("SKIP_SIGNATURE_HOOK", None)
+    return env
+
+
+def _check_staged_rc(repo: Path) -> int:
+    _run_git(repo, "add", "-A")
+    code = "from impactguard.__main__ import check_staged as c; raise SystemExit(c())"
+    run = subprocess.run(  # nosec B603
+        [sys.executable, "-c", code], cwd=repo, env=_no_git_env(), capture_output=True
+    )
+    return run.returncode
+
+
+def _reg_staged_module_lost(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """A module that leaves its path takes its public API with it.
+
+    Session bug: the staged check passed commits that deleted, emptied or
+    moved a module.  Oracle: a comment-only edit passes first, as a control;
+    losing the module then blocks.
+    """
+    loss = rng.choice(_STAGED_LOSSES)
+    names = [_rand_ident(rng) for _ in range(rng.randint(1, 4))]
+    source = _build_source("python", names, set())
+    module = f"{_rand_ident(rng, 'm')}.py"
+
+    def check() -> str | None:
+        repo = workdir / "staged_repo"
+        shutil.rmtree(repo, ignore_errors=True)
+        (repo / "old").mkdir(parents=True)
+        path = repo / "old" / module
+        path.write_text(source, encoding="utf-8")
+        _run_git(repo, "init", "-q")
+        _run_git(repo, "add", "-A")
+        _run_git(repo, "-c", "commit.gpgsign=false", "commit", "-qm", "base")
+
+        path.write_text(source + "# note\n", encoding="utf-8")
+        if (rc := _check_staged_rc(repo)) != 0:
+            return f"staged {loss}: control edit failed: rc={rc}"
+
+        if loss == "empty":
+            path.write_text("", encoding="utf-8")
+        elif loss == "delete":
+            path.unlink()
+        else:
+            (repo / "new").mkdir()
+            path.rename(repo / "new" / module)
+        rc = _check_staged_rc(repo)
+        return None if rc == 1 else f"staged {loss} of {module} passed: rc={rc}"
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[
     str, Callable[[random.Random, Path], RegressionCheck | None]
 ] = {
@@ -930,6 +999,7 @@ REGRESSION_MUTATORS: dict[
     "changelog_optional_param": _reg_changelog_optional_param,
     "scan_except_scope": _reg_scan_except_scope,
     "ratchet_crash": _reg_ratchet_crash,
+    "staged_module_lost": _reg_staged_module_lost,
     # pre-existing regression tests / adversarial generator
     "diff_dash_lines": _reg_diff_dash_lines,
     "adversarial_noise": _reg_adversarial_noise,

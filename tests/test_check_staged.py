@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import tempfile
 import textwrap
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -205,7 +207,10 @@ def test_extract_staged_files_no_new_files(tmp_path):
 
             result = _extract_staged_files(["mymod.py"])
 
-            assert result is None
+            assert result is not None
+            old_paths, new_paths, _, _ = result
+            assert Path(old_paths[0]).read_text() == "def foo(): pass\n"
+            assert Path(new_paths[0]).read_text() == ""
     finally:
         tempfile.tempdir = old_stash
 
@@ -463,3 +468,121 @@ class TestSkipSignatureHookEnv:
             env_passed = mock_run.call_args_list[0][1].get("env")
             assert env_passed is None  # inherits parent env by default
             assert os.environ.get("SKIP_SIGNATURE_HOOK") is None  # cleaned up
+
+
+# ---------------------------------------------------------------------------
+# check_staged on a real git index: modules that lose their old path
+# ---------------------------------------------------------------------------
+
+_API = "def used(x):\n    return x\n"
+_CALLER = "from pkg.api import used\n\n\ndef go():\n    return used(1)\n"
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.fixture
+def staged_repo(tmp_path, monkeypatch):
+    """A repo with one committed module and one caller, as the cwd."""
+    for var in [v for v in os.environ if v.startswith("GIT_")]:
+        monkeypatch.delenv(var)
+    monkeypatch.delenv("SKIP_SIGNATURE_HOOK", raising=False)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    repo = tmp_path / "repo"
+    (repo / "pkg").mkdir(parents=True)
+    (repo / "pkg" / "api.py").write_text(_API)
+    (repo / "pkg" / "caller.py").write_text(_CALLER)
+    _git(repo, "init", "-q")
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "commit.gpgsign=false", "commit", "-qm", "base")
+    monkeypatch.chdir(repo)
+    return repo
+
+
+def _stage_and_check(repo: Path) -> int:
+    from impactguard.__main__ import check_staged
+
+    _git(repo, "add", "-A")
+    return check_staged()
+
+
+def test_staged_repo_unchanged_api_passes(staged_repo):
+    """Control: identical signatures must pass before any failure means much."""
+    (staged_repo / "pkg" / "api.py").write_text(_API + "# note\n")
+    assert _stage_and_check(staged_repo) == 0
+
+
+@pytest.mark.parametrize("edit_other", [False, True])
+def test_regression_staged_module_deleted(staged_repo, capsys, edit_other):
+    (staged_repo / "pkg" / "api.py").unlink()
+    if edit_other:
+        (staged_repo / "pkg" / "caller.py").write_text(_CALLER + "# note\n")
+    assert _stage_and_check(staged_repo) == 1
+    assert "REMOVED: pkg/api.py:used" in capsys.readouterr().out
+
+
+def test_regression_staged_module_emptied(staged_repo, capsys):
+    (staged_repo / "pkg" / "api.py").write_text("")
+    assert _stage_and_check(staged_repo) == 1
+    assert "REMOVED: pkg/api.py:used" in capsys.readouterr().out
+
+
+def test_regression_staged_rename_to_other_dir(staged_repo, capsys):
+    (staged_repo / "other").mkdir()
+    (staged_repo / "pkg" / "api.py").rename(staged_repo / "other" / "api.py")
+    assert _stage_and_check(staged_repo) == 1
+    assert "REMOVED: pkg/api.py:used" in capsys.readouterr().out
+
+
+def test_regression_staged_rename_changes_signature(staged_repo, capsys):
+    """A same-directory rename is a move, but its signature is still compared."""
+    (staged_repo / "pkg" / "api.py").unlink()
+    (staged_repo / "pkg" / "api2.py").write_text(_API.replace("(x)", "(x, y)"))
+    assert _stage_and_check(staged_repo) == 1
+    assert "pkg/api2.py:used" in capsys.readouterr().out
+
+
+def test_staged_rename_same_dir_is_move(staged_repo):
+    """Falsification: compare() treats a same-directory rename as non-breaking."""
+    (staged_repo / "pkg" / "api.py").rename(staged_repo / "pkg" / "api2.py")
+    assert _stage_and_check(staged_repo) == 0
+
+
+def test_staged_private_module_deleted_passes(staged_repo):
+    """Falsification: deleting a module without public API breaks nobody."""
+    private = staged_repo / "pkg" / "helpers.py"
+    private.write_text("def _hidden():\n    return 1\n")
+    _git(staged_repo, "add", "-A")
+    _git(staged_repo, "-c", "commit.gpgsign=false", "commit", "-qm", "helpers")
+    private.unlink()
+    assert _stage_and_check(staged_repo) == 0
+
+
+def test_staged_new_module_passes(staged_repo):
+    (staged_repo / "pkg" / "new.py").write_text("def fresh():\n    return 1\n")
+    assert _stage_and_check(staged_repo) == 0
+
+
+def test_regression_hook_runs_on_deletions(tmp_path):
+    """pre-commit skips a hook whose only matching files are deleted."""
+    import yaml
+
+    from impactguard.__main__ import main
+
+    _git(tmp_path, "init", "-q")
+    argv = ["impactguard", "install-hooks", str(tmp_path), "--pre"]
+    with (
+        patch("sys.argv", argv),
+        patch("impactguard.__main__._install_precommit_hooks", return_value=0),
+    ):
+        assert main() == 0
+    config = yaml.safe_load((tmp_path / ".pre-commit-config.yaml").read_text())
+    hooks = [hook for repo in config["repos"] for hook in repo["hooks"]]
+    check = next(hook for hook in hooks if hook["id"] == "impactguard-check")
+    assert check["always_run"] is True

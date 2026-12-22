@@ -567,7 +567,7 @@ Runs the complete ImpactGuard pipeline on staged changes before allowing a commi
 impactguard check-diff --pipe --runtime .runtime_calls.json
 ```
 
-**Performance:** The pre-commit hook is intentionally incremental — it only processes **staged files** (those modified in the current commit), using ``git diff --cached --diff-filter=ACMR``. On a codebase of 500k+ lines, a typical commit touches only a handful of files, so extraction completes in milliseconds. This avoids the startup cost of re-scanning every file on every commit.
+**Performance:** The pre-commit hook is intentionally incremental — it only processes **staged files** (those modified in the current commit), using ``git diff --cached --no-renames --diff-filter=ACMD``. Deleted and emptied files compare as removed; a rename compares its old path with its new one. The hook sets ``always_run`` because pre-commit skips a hook when only deleted files match; re-run ``impactguard install-hooks .`` to update an existing config. On a codebase of 500k+ lines, a typical commit touches only a handful of files, so extraction completes in milliseconds. This avoids the startup cost of re-scanning every file on every commit.
 
 This catches breaking changes early, before they enter the commit history.
 
