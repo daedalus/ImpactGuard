@@ -947,14 +947,14 @@ def _check_staged_rc(repo: Path) -> int:
 def _reg_staged_module_lost(rng: random.Random, workdir: Path) -> RegressionCheck:
     """A module that leaves its path takes its public API with it.
 
-    Session bug: the staged check passed commits that deleted, emptied or
-    moved a module.  Oracle: a comment-only edit passes first, as a control;
-    losing the module then blocks.
+    Session bugs: the staged check passed commits that deleted, emptied or
+    moved a module, and any change to one whose name git quotes.  Oracle: a
+    comment-only edit passes first, as a control; losing the module then blocks.
     """
     loss = rng.choice(_STAGED_LOSSES)
     names = [_rand_ident(rng) for _ in range(rng.randint(1, 4))]
     source = _build_source("python", names, set())
-    module = f"{_rand_ident(rng, 'm')}.py"
+    module = f"{_rand_ident(rng, 'm')}{rng.choice(['', *_PATH_SPECIALS])}.py"
 
     def check() -> str | None:
         repo = workdir / "staged_repo"
@@ -978,7 +978,7 @@ def _reg_staged_module_lost(rng: random.Random, workdir: Path) -> RegressionChec
             (repo / "new").mkdir()
             path.rename(repo / "new" / module)
         rc = _check_staged_rc(repo)
-        return None if rc == 1 else f"staged {loss} of {module} passed: rc={rc}"
+        return None if rc == 1 else f"staged {loss} of {module!r} passed: rc={rc}"
 
     return check
 

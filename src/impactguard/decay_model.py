@@ -236,7 +236,8 @@ def parse_unified_diff(diff_text: str) -> dict:
     """Parse a unified diff (as produced by ``git diff -U0``) into
     ``{path: (added_ranges, removed_ranges)}`` where each range is
     ``(start_line, line_count)`` in the respective (before/after) file."""
-    # quadfix false positive: p[2:] slices one line; linear in diff size.
+    from .pipeline import _diff_header_path
+
     files: dict[str, tuple[list, list]] = {}
     path = None
     added: list = []
@@ -248,10 +249,8 @@ def parse_unified_diff(diff_text: str) -> dict:
 
     for line in diff_text.splitlines():
         if line.startswith("+++ "):
-            p = line[4:].strip()
-            if p.startswith("b/"):
-                p = p[2:]
-            if p != "/dev/null":
+            p = _diff_header_path(line, "b/")
+            if p is not None:
                 flush()
                 path = p
                 added, removed = [], []

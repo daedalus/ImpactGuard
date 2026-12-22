@@ -1380,7 +1380,7 @@ def _list_commit_files(
 
     return [
         f
-        for f in result.stdout.splitlines()
+        for f in _split_git_paths(result.stdout)
         if get_extractor(f) is not None and _validate_git_path(f)
     ]
 
@@ -1433,7 +1433,7 @@ def _extract_git_ref_signatures(ref: str, dest: Path) -> list[dict[str, Any]]:
 
     src_files = [
         file_path
-        for file_path in result.stdout.splitlines()
+        for file_path in _split_git_paths(result.stdout)
         if _get_extractor(file_path) is not None and _validate_git_path(file_path)
     ]
     for src_file in src_files:
@@ -1761,6 +1761,15 @@ def _unquote_git_path(name: str) -> str:
             out += ch.encode("utf-8")
             i += 1
     return out.decode("utf-8", errors="replace")
+
+
+def _split_git_paths(listing: str) -> list[str]:
+    """Return the paths of a git listing (one per line), unquoted.
+
+    Git quotes non-ASCII and special names (``"caf\\303\\251.py"``); read as
+    is, they have no ``.py`` suffix and match no file.
+    """
+    return [_unquote_git_path(line) for line in listing.splitlines()]
 
 
 def _diff_header_path(line: str, prefix: str) -> str | None:

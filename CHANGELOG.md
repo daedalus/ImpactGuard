@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   module: deletions were filtered out, a rename was read as a new file, and no
   staged content at all counted as success. Re-run `impactguard install-hooks .`
   to add `always_run`, which deletion-only commits need
+- Files whose names git quotes (`é.py`, `q"t.py`) were skipped by both hooks,
+  `check-commit`, `check-commits` and the decay score
 
 ### Added
 

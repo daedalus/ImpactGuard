@@ -2920,7 +2920,7 @@ __tla_machine__ = _tla.spec(
         "run_pipeline": _tla.Op.MAY_FAIL,
         "open": _tla.Op.OPEN,
     },
-    ignore=("_print_pipeline_summary", "os.path.", "tempfile."),
+    ignore=("_print_pipeline_summary", "_split_git_paths", "os.path.", "tempfile."),
 )
 
 
@@ -2958,7 +2958,9 @@ def check_staged() -> int:
         if not changed.stdout.strip():
             return 0
 
-        py_files = [f for f in changed.stdout.splitlines() if f.endswith(".py")]
+        from .pipeline import _split_git_paths, run_pipeline
+
+        py_files = [f for f in _split_git_paths(changed.stdout) if f.endswith(".py")]
         if not py_files:
             return 0
 
@@ -2967,8 +2969,6 @@ def check_staged() -> int:
             return 0
 
         old_paths, new_paths, old_base, new_base = extracted
-
-        from .pipeline import run_pipeline
 
         result = run_pipeline(
             old_files=old_paths or None,
@@ -3005,17 +3005,21 @@ def post_commit_hook() -> int:
         # Every early return below goes through ``finally`` so the env var
         # is always restored.
         try:
-            files = subprocess.run(
+            tracked = subprocess.run(
                 ["git", "ls-files", "*.py"],
                 capture_output=True,
                 text=True,
                 check=True,
-            ).stdout.splitlines()
+            )
         except (OSError, subprocess.CalledProcessError):
             return 0
 
-        if not files:
+        if not tracked.stdout:
             return 0
+
+        from .pipeline import _split_git_paths
+
+        files = _split_git_paths(tracked.stdout)
 
         result = subprocess.run(
             [sys.executable, "-m", "impactguard", "extract", *files],

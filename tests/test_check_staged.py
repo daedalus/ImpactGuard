@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import tempfile
@@ -586,3 +587,78 @@ def test_regression_hook_runs_on_deletions(tmp_path):
     hooks = [hook for repo in config["repos"] for hook in repo["hooks"]]
     check = next(hook for hook in hooks if hook["id"] == "impactguard-check")
     assert check["always_run"] is True
+
+
+# ---------------------------------------------------------------------------
+# File names git quotes in its listings (core.quotePath)
+# ---------------------------------------------------------------------------
+
+_BREAKING = _API.replace("(x)", "(x, y)")
+_PLAIN = "plain.py"  # control: git never quotes it
+_NAMES = [_PLAIN, "é.py", "日本.py", 'q"t.py', "back\\slash.py", "tab\t.py"]
+
+
+@pytest.fixture(params=_NAMES)
+def named_repo(staged_repo, request):
+    """staged_repo with one more committed module; returns (repo, module path)."""
+    module = staged_repo / "pkg" / request.param
+    module.write_text(_API)
+    _git(staged_repo, "add", "-A")
+    _git(staged_repo, "-c", "commit.gpgsign=false", "commit", "-qm", "named")
+    return staged_repo, module
+
+
+def test_regression_staged_quoted_name(named_repo, capsys):
+    repo, module = named_repo
+    module.write_text(_BREAKING)
+    assert _stage_and_check(repo) == 1
+    assert f"pkg/{module.name}:used" in capsys.readouterr().out
+
+
+def test_staged_quoted_name_unchanged_passes(named_repo):
+    """Falsification: a quoted name alone must not block."""
+    repo, module = named_repo
+    module.write_text(_API + "# note\n")
+    assert _stage_and_check(repo) == 0
+
+
+def test_regression_commit_quoted_name(named_repo):
+    from impactguard.pipeline import run_pipeline_commit
+
+    repo, module = named_repo
+    module.write_text(_BREAKING)
+    _git(repo, "-c", "commit.gpgsign=false", "commit", "-qam", "break")
+    breaking = run_pipeline_commit("HEAD")["comparison"]["breaking"]
+    assert any(f"{module.name}:used" in str(change) for change in breaking)
+
+
+def test_regression_git_range_quoted_name(named_repo):
+    from impactguard.pipeline import run_pipeline_git
+
+    repo, module = named_repo
+    module.write_text(_BREAKING)
+    _git(repo, "-c", "commit.gpgsign=false", "commit", "-qam", "break")
+    breaking = run_pipeline_git("HEAD^", "HEAD")["comparison"]["breaking"]
+    assert any(f"{module.name}:used" in str(change) for change in breaking)
+
+
+def test_regression_post_commit_quoted_name(named_repo):
+    from impactguard.__main__ import post_commit_hook
+
+    _repo, module = named_repo
+    assert post_commit_hook() == 0
+    sigs = json.loads(
+        (Path(tempfile.gettempdir()) / "impactguard_sigs.json").read_text()
+    )
+    assert any(sig["fqname"].endswith(f"{module.name}:used") for sig in sigs)
+
+
+def test_regression_decay_quoted_name(named_repo):
+    from impactguard.decay_model import score_change
+
+    repo, module = named_repo
+    module.write_text(_BREAKING)
+    _git(repo, "add", "-A")
+    score = score_change(str(repo), mode="staged")
+    assert [impact.path for impact in score.file_impacts] == [f"pkg/{module.name}"]
+    assert score.impact > 0
