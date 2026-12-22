@@ -1226,6 +1226,8 @@ def cmd_install_hooks(args: argparse.Namespace) -> int:
                 "entry": "impactguard-check-staged",
                 "language": "system",
                 "files": r"\.py$",
+                # pre-commit matches no deleted file: it would skip the hook.
+                "always_run": True,
                 "stages": ["pre-commit"],
             }
         )
@@ -2828,6 +2830,9 @@ def _extract_staged_files(
 ) -> tuple[list[str], list[str], str, str] | None:
     """Extract old (HEAD) and new (staged/index) file content to temp dirs.
 
+    A file with no staged content (deleted or emptied) gets an empty new
+    version, so its old signatures compare as removed.
+
     Returns (old_paths, new_paths, old_base, new_base) or None on failure.
     """
     import subprocess
@@ -2852,7 +2857,8 @@ def _extract_staged_files(
             text=True,
             timeout=30,
         )
-        if old_result.returncode == 0 and old_result.stdout:
+        has_old = old_result.returncode == 0 and bool(old_result.stdout)
+        if has_old:
             old_dest.write_text(old_result.stdout)
             old_paths.append(str(old_dest))
 
@@ -2864,8 +2870,9 @@ def _extract_staged_files(
             text=True,
             timeout=30,
         )
-        if new_result.returncode == 0 and new_result.stdout:
-            new_dest.write_text(new_result.stdout)
+        new_text = new_result.stdout if new_result.returncode == 0 else ""
+        if new_text or has_old:
+            new_dest.write_text(new_text)
             new_paths.append(str(new_dest))
 
     if not new_paths:
@@ -2935,8 +2942,16 @@ def check_staged() -> int:
 
     os.environ["SKIP_SIGNATURE_HOOK"] = "1"
     try:
+        # --no-renames lists a rename as its old path (D) and new path (A).
         changed = subprocess.run(
-            ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+            [
+                "git",
+                "diff",
+                "--cached",
+                "--name-only",
+                "--no-renames",
+                "--diff-filter=ACMD",
+            ],
             capture_output=True,
             text=True,
         )

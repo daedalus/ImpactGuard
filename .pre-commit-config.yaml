@@ -43,6 +43,7 @@ repos:
     language: system
     files: \.py$
     exclude: ^examples/
+    always_run: true  # pre-commit matches no deleted file
     stages:
       - pre-commit
   - id: impactguard-post-commit

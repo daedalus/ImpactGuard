@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feedback config upserts parse candidate keys per line instead of sweeping
   every key per line
 
+### Fixed
+
+- `impactguard-check-staged` passed commits that deleted, renamed or emptied a
+  module: deletions were filtered out, a rename was read as a new file, and no
+  staged content at all counted as success. Re-run `impactguard install-hooks .`
+  to add `always_run`, which deletion-only commits need
+
 ### Added
 
 - TLA+ extractor for the guard subsystems (`tools/tla_extract.py`, port of
