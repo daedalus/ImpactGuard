@@ -311,6 +311,7 @@ def extract_calls_with_tree_sitter(
     ident_type: str | None = None,
     count_args: str = "named",
     count_types: set[str] | None = None,
+    call_args: Callable[[Any, bytes], dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Extract call sites from a file using tree-sitter.
 
@@ -335,6 +336,8 @@ def extract_calls_with_tree_sitter(
             - ``"include"`` — count children whose type is in *count_types*.
             - ``"arithmetic"`` — for Haskell ``apply``: named_children - 1.
         count_types: Set of child types to count when *count_args* is ``"include"``.
+        call_args: Returns the argument fields of a call node, for languages
+            where counting is not enough (labels, trailing closures).
 
     Returns:
         List of call-site dictionaries.
@@ -383,7 +386,10 @@ def extract_calls_with_tree_sitter(
                     args_type=args_type,
                 )
                 lineno = node.start_point[0] + 1
-                calls.append(make_call_dict(name, lineno, arg_count, str(path)))
+                call = make_call_dict(name, lineno, arg_count, str(path))
+                if call_args is not None:
+                    call.update(call_args(node, source))
+                calls.append(call)
 
     # Iterative pre-order traversal: generated or minified sources can nest
     # tens of thousands of levels deep, which overflows a recursive walk.

@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the full type path (`a.swift:A.B.f`, was `a.swift:f` or `a.swift:B.f`), so
   removing one is reported even if another type declares the same method.
   **Regenerate Swift baselines**: old fqnames show up as removed
+- Swift signatures include their parameters, and Swift overloads are compared
+  one by one, also by label, return type and `async`. Swift calls carry their
+  arguments. Regenerate Swift baselines: old ones hold no parameters
 - Overloads (Java, Kotlin, C#, C++) are compared one by one, not collapsed to
   the last declared: new `OVERLOAD_REMOVED` (breaking) and `OVERLOAD_ADDED`.
   Call-site arity is checked against every overload
