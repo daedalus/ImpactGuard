@@ -1118,6 +1118,7 @@ def _reg_swift_type_scope(rng: random.Random, workdir: Path) -> RegressionCheck:
         extractor = require_extractor("swift")
         path = workdir / "a.swift"
 
+        # impactguard: ignore (local helper, renamed next)
         def swift_sigs(
             order: list[str], without: str | None = None
         ) -> list[dict[str, Any]]:
