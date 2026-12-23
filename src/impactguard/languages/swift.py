@@ -67,33 +67,31 @@ def _parse_parameter_child(c: Any, source: bytes, acc: dict[str, Any]) -> None:
         acc["name"] = node_text(c, source)
     elif ct == ":":
         acc["colon_seen"] = True
-    elif acc["colon_seen"] and ct not in ("=",) and acc["type_str"] is None:
-        acc["type_str"] = node_text(c, source).strip()
-    elif ct == "=":
-        acc["has_default"] = True
     elif ct == "...":
         acc["is_variadic"] = True
+    elif acc["colon_seen"]:  # modifiers (``inout``, ``@escaping``), then the type
+        text = node_text(c, source).strip()
+        acc["type_str"] = f"{acc['type_str']} {text}" if acc["type_str"] else text
 
 
 def _parse_params(
-    params_node: Any | None,
+    func_node: Any,
     source: bytes,
 ) -> tuple[list[dict[str, Any]], bool]:
-    """Parse a Swift parameter list node."""
+    """Parse the parameters of a Swift function declaration.
+
+    The grammar puts parameters and their defaults directly under *func_node*.
+    """
     positional: list[dict[str, Any]] = []
     has_vararg = False
 
-    if params_node is None:
-        return positional, has_vararg
-
-    for child in params_node.children:
-        if child.type in ("(", ")", ","):
-            continue
-        if child.type == "parameter":
+    for child in func_node.children:
+        if child.type == "=" and positional:
+            positional[-1]["has_default"] = True
+        elif child.type == "parameter":
             acc: dict[str, Any] = {
                 "name": None,
                 "type_str": None,
-                "has_default": False,
                 "is_variadic": False,
                 "colon_seen": False,
             }
@@ -104,8 +102,11 @@ def _parse_params(
             positional.append(
                 {
                     "name": acc["name"] or "_",
-                    "has_default": acc["has_default"],
+                    # a variadic may be left empty
+                    "has_default": acc["is_variadic"],
                     "type": acc["type_str"],
+                    "variadic": acc["is_variadic"],
+                    "label": acc["name"],
                 }
             )
 
@@ -154,8 +155,7 @@ def _process_function(
     else:
         return
 
-    params_node = child_of_type(node, "parameter_clause", "function_value_parameters")
-    positional, has_vararg = _parse_params(params_node, source)
+    positional, has_vararg = _parse_params(node, source)
 
     is_async = _has_modifier(node, source, "async") or _lookahead_async(node, source)
 
@@ -231,7 +231,7 @@ def _extract_with_tree_sitter(
 
 
 def _extract_calls_with_tree_sitter(path: Path) -> list[dict[str, Any]]:
-    return extract_calls_with_tree_sitter(
+    calls = extract_calls_with_tree_sitter(
         path,
         "swift",
         _SWIFT_LANGUAGE,
@@ -241,6 +241,8 @@ def _extract_calls_with_tree_sitter(path: Path) -> list[dict[str, Any]]:
         count_args="include",
         count_types={"value_argument"},
     )
+    # Labels and trailing closures are not counted: make no arity claim.
+    return [{**call, "has_starargs": True} for call in calls]
 
 
 # ── Public extractor class ────────────────────────────────────────────────────
@@ -251,6 +253,7 @@ class SwiftExtractor:
 
     language: str = "swift"
     extensions: list[str] = [".swift"]
+    supports_overloads: bool = True
 
     def extract_signatures(
         self,

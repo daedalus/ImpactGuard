@@ -61,7 +61,9 @@ def group_overloads(members: list[Signature]) -> Signature | None:
 
 
 def _type_text(arg: dict[str, Any]) -> str:
-    return " ".join(str(arg.get("type") or arg["name"]).split())
+    text = " ".join(str(arg.get("type") or arg["name"]).split())
+    label = arg.get("label")
+    return f"{label}: {text}" if label else text
 
 
 def _overload_key(sig: Signature) -> tuple[tuple[str, ...], bool]:

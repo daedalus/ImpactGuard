@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `compare` reports a parameter that lost its default as `DEFAULT_REMOVED`
+  (breaking). Kotlin and C# defaults, Kotlin `vararg` and all Swift parameters
+  were never extracted; they are now, and Swift overloads are compared one by
+  one. May turn a passing gate red. Re-save Swift, Kotlin and C# baselines:
+  against an old one, every Swift parameter looks newly added
 - Overloads (Java, Kotlin, C#, C++) are compared one by one, not collapsed to
   the last declared: new `OVERLOAD_REMOVED` (breaking) and `OVERLOAD_ADDED`.
   Call-site arity is checked against every overload

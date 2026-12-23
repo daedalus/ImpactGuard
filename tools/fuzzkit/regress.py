@@ -1058,6 +1058,56 @@ def _reg_async_switch(rng: random.Random, workdir: Path) -> RegressionCheck:
     return check
 
 
+# (language, file name, function template, parameter template, default suffix)
+_DEFAULT_SHAPES = (
+    ("python", "m.py", "def {}({}): pass", "{}", "=1"),
+    ("python", "m.py", "def {}(*, {}): pass", "{}", "=1"),  # keyword-only
+    ("kotlin", "a.kt", "fun {}({}) {{}}", "{}: Int", " = 1"),
+    ("swift", "a.swift", "public func {}({}) {{}}", "{}: Int", " = 1"),
+    ("csharp", "a.cs", "class A {{ public void {}({}) {{}} }}", "int {}", " = 1"),
+)
+
+
+def _reg_default_removed(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """compare() ignored removed defaults; each one must be reported.
+
+    Oracle: gaining the defaults reports nothing (control); losing a random
+    subset reports exactly that subset.
+    """
+    lang, filename, wrap, param, default = rng.choice(_DEFAULT_SHAPES)
+    name = _rand_ident(rng)
+    params = [f"{_rand_ident(rng, 'p')}{i}" for i in range(rng.randint(1, 5))]
+    # A suffix, so that Python's "required first" rule holds on both sides.
+    first_old, first_new = sorted(rng.choices(range(len(params) + 1), k=2))
+    lost = params[first_old:first_new]
+
+    def check() -> str | None:
+        from impactguard.compare_signatures import compare
+
+        extractor = require_extractor(lang)
+        path = workdir / filename
+
+        def sigs(first_default: int) -> list[dict[str, Any]]:
+            args = ", ".join(
+                param.format(p) + (default if i >= first_default else "")
+                for i, p in enumerate(params)
+            )
+            path.write_text(wrap.format(name, args), encoding="utf-8")
+            return extractor.extract_signatures([str(path)])
+
+        old, new = sigs(first_old), sigs(first_new)
+        control = compare(new, old, include_private=True)
+        if any(control.values()):
+            return f"{lang}: gaining defaults for {lost} reported {control}"
+        breaking = compare(old, new, include_private=True)["breaking"]
+        expected = sorted(f"DEFAULT_REMOVED: {old[0]['fqname']} '{p}'" for p in lost)
+        if breaking != expected:
+            return f"{lang}: lost defaults {lost}: {breaking}"
+        return None
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[
     str, Callable[[random.Random, Path], RegressionCheck | None]
 ] = {
@@ -1077,6 +1127,7 @@ REGRESSION_MUTATORS: dict[
     "staged_module_lost": _reg_staged_module_lost,
     "overload_lost": _reg_overload_lost,
     "async_switch": _reg_async_switch,
+    "default_removed": _reg_default_removed,
     # pre-existing regression tests / adversarial generator
     "diff_dash_lines": _reg_diff_dash_lines,
     "adversarial_noise": _reg_adversarial_noise,

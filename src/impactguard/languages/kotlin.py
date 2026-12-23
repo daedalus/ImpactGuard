@@ -40,7 +40,12 @@ def _has_modifier(node: Any, source: bytes, modifier: str) -> bool:
             for mod in child.children:
                 if node_text(mod, source).strip() == modifier:
                     return True
-        elif child.type in ("modifier", "visibility_modifier", "function_modifier"):
+        elif child.type in (
+            "modifier",
+            "visibility_modifier",
+            "function_modifier",
+            "parameter_modifier",
+        ):
             if node_text(child, source).strip() == modifier:
                 return True
     return False
@@ -69,10 +74,14 @@ def _parse_function_params(
     if params_node is None:
         return positional, has_vararg
 
+    is_vararg = False
     for child in params_node.children:
-        if child.type in ("(", ")", ","):
-            continue
-        if child.type == "parameter":
+        # Modifiers and defaults are siblings of the parameter they belong to.
+        if child.type == "parameter_modifiers":
+            is_vararg = _has_modifier(child, source, "vararg")
+        elif child.type == "=" and positional:
+            positional[-1]["has_default"] = True
+        elif child.type == "parameter":
             name_node = child_of_type(child, "identifier")
             name = node_text(name_node, source) if name_node else "_"
             type_node = child_of_type(
@@ -81,15 +90,16 @@ def _parse_function_params(
             type_str: str | None = None
             if type_node is not None:
                 type_str = node_text(type_node, source).strip()
-            # Check for default value
-            has_default = any(c.type == "=" for c in child.children)
-            # Check for vararg modifier
-            is_vararg = _has_modifier(child, source, "vararg")
-            if is_vararg:
-                has_vararg = True
+            has_vararg = has_vararg or is_vararg
             positional.append(
-                {"name": name, "has_default": has_default, "type": type_str}
+                {
+                    "name": name,
+                    "has_default": is_vararg,  # a vararg may be left empty
+                    "type": type_str,
+                    "variadic": is_vararg,
+                }
             )
+            is_vararg = False
 
     return positional, has_vararg
 

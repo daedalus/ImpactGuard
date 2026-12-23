@@ -98,7 +98,7 @@ def _parse_params(
                 ):
                     if type_str is None:
                         type_str = node_text(c, source).strip()
-                elif c.type == "equals_value_clause":
+                elif c.type in ("=", "equals_value_clause"):
                     has_default = True
                 elif node_text(c, source).strip() == "params":
                     is_params = True
