@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Swift methods in an `extension`, a `protocol` or a nested type are keyed by
+  the full type path (`a.swift:A.B.f`, was `a.swift:f` or `a.swift:B.f`), so
+  removing one is reported even if another type declares the same method.
+  **Regenerate Swift baselines**: old fqnames show up as removed
 - Overloads (Java, Kotlin, C#, C++) are compared one by one, not collapsed to
   the last declared: new `OVERLOAD_REMOVED` (breaking) and `OVERLOAD_ADDED`.
   Call-site arity is checked against every overload

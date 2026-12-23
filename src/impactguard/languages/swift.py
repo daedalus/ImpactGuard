@@ -29,24 +29,47 @@ from .lib.shared import (
 
 _SWIFT_LANGUAGE = _SwiftLanguage(_swift_lang.language())
 
+# The grammar parses class, struct, enum, actor and extension alike.
+_TYPE_DECLARATIONS = frozenset({"class_declaration", "protocol_declaration"})
+
+# ``extension [Int]`` extends ``Array``; likewise ``[K: V]`` and ``T?``.
+_SUGARED_TYPES = {
+    "array_type": "Array",
+    "dictionary_type": "Dictionary",
+    "optional_type": "Optional",
+}
+
 
 # ── Tree-sitter helpers ───────────────────────────────────────────────────────
 
 
+def _type_name(declaration: Any, source: bytes) -> str | None:
+    """Return the declared type's name, without generic arguments or backticks."""
+    name_node = declaration.child_by_field_name("name")
+    if name_node is None:
+        return None
+    if name_node.type in _SUGARED_TYPES:
+        return _SUGARED_TYPES[name_node.type]
+    # An extension's name is a ``user_type`` holding one identifier per segment.
+    parts = [name_node] if name_node.type == "type_identifier" else name_node.children
+    return ".".join(
+        node_text(part, source).strip("`")
+        for part in parts
+        if part.type == "type_identifier"
+    )
+
+
 def _class_name_for_method(node: Any, source: bytes) -> str | None:
-    """Walk up the tree to find the enclosing class/struct/extension name."""
+    """Return the dotted path of the enclosing types, outermost first."""
+    names: list[str] = []
     parent = node.parent
     while parent is not None:
-        if parent.type in (
-            "class_declaration",
-            "struct_declaration",
-            "extension_declaration",
-        ):
-            name_node = child_of_type(parent, "type_identifier", "simple_identifier")
-            if name_node is not None:
-                return node_text(name_node, source)
+        if parent.type in _TYPE_DECLARATIONS:
+            name = _type_name(parent, source)
+            if name:
+                names.append(name)
         parent = parent.parent
-    return None
+    return ".".join(reversed(names)) or None
 
 
 def _has_modifier(node: Any, source: bytes, modifier: str) -> bool:

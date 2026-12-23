@@ -1031,6 +1031,59 @@ def _reg_overload_lost(rng: random.Random, workdir: Path) -> RegressionCheck:
     return check
 
 
+# (type template, method body): only protocol requirements have no body.
+_SWIFT_SCOPES = (
+    ("extension {0} {{\n{1}}}\n", " {}"),
+    ("extension {0}.In {{\n{1}}}\n", " {}"),
+    ("protocol {0} {{\n{1}}}\n", ""),
+    ("struct {0} {{\nstruct In {{\n{1}}}\n}}\n", " {}"),
+)
+
+
+def _reg_swift_type_scope(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """Same-named methods of different Swift types shared one fqname.
+
+    Oracle: swapping the types changes nothing (control); dropping the method
+    from one type reports exactly one removal.
+    """
+    name = _rand_ident(rng)
+    scopes = {_rand_ident(rng, p): rng.choice(_SWIFT_SCOPES) for p in ("S", "T")}
+    lost = rng.choice(sorted(scopes))
+
+    def check() -> str | None:
+        from impactguard.compare_signatures import compare
+
+        extractor = require_extractor("swift")
+        path = workdir / "a.swift"
+
+        def swift_sigs(
+            order: list[str], without: str | None = None
+        ) -> list[dict[str, Any]]:
+            source = ""
+            for type_name in order:
+                wrap, body = scopes[type_name]
+                method = f"func {name}(a: Int){body}\n"
+                source += wrap.format(type_name, "" if type_name == without else method)
+            path.write_text(source, encoding="utf-8")
+            return extractor.extract_signatures([str(path)])
+
+        order = sorted(scopes)
+        old = swift_sigs(order)
+        if len(old) != len(order):
+            return f"extracted {len(old)} of {len(order)} methods"
+        control = compare(old, swift_sigs(order[::-1]), include_private=True)
+        if any(control.values()):
+            return f"type order changed the result: {control}"
+        breaking = compare(old, swift_sigs(order, lost), include_private=True)[
+            "breaking"
+        ]
+        if len(breaking) == 1 and breaking[0].startswith(f"REMOVED: a.swift:{lost}."):
+            return None
+        return f"{name} lost from {lost}: {breaking}"
+
+    return check
+
+
 def _reg_async_switch(rng: random.Random, workdir: Path) -> RegressionCheck:
     """compare() ignored ``is_async``; a switch must be reported both ways."""
     name = _rand_ident(rng)
@@ -1077,6 +1130,7 @@ REGRESSION_MUTATORS: dict[
     "staged_module_lost": _reg_staged_module_lost,
     "overload_lost": _reg_overload_lost,
     "async_switch": _reg_async_switch,
+    "swift_type_scope": _reg_swift_type_scope,
     # pre-existing regression tests / adversarial generator
     "diff_dash_lines": _reg_diff_dash_lines,
     "adversarial_noise": _reg_adversarial_noise,
