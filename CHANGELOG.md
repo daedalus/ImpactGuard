@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Overloads (Java, Kotlin, C#, C++) are compared one by one, not collapsed to
+  the last declared: new `OVERLOAD_REMOVED` (breaking) and `OVERLOAD_ADDED`.
+  Call-site arity is checked against every overload
+- `compare` reports sync/async switches as `ASYNC_CHANGED` where the language
+  makes them break callers. Both may turn a passing gate red
 - `impactguard-check-staged` passed commits that deleted, renamed or emptied a
   module: deletions were filtered out, a rename was read as a new file, and no
   staged content at all counted as success. Re-run `impactguard install-hooks .`

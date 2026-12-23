@@ -471,7 +471,8 @@ All `check-*` commands accept:
 
 - `return_type`: Return annotation string (e.g. `"str"`, `"list[int]"`) or `null`
 - `decorators`: List of decorator expression strings (e.g. `["staticmethod", "deprecated"]`)
-- `is_async`: `true` when the function is `async def`
+- `is_async`: `true` when the function is `async def`; a switch is reported as `ASYNC_CHANGED` where it breaks callers in that language
+- Entries sharing an `fqname` are overloads in Java, Kotlin, C# and C++ (`OVERLOAD_REMOVED` / `OVERLOAD_ADDED`); elsewhere the last one wins
 - `positional[*].type` / `kwonly[*].type`: Type annotation string or `null`
 
 ### Baseline JSON

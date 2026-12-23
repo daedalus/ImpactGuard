@@ -20,6 +20,14 @@ class LanguageExtractor(Protocol):
     The *language* and *extensions* attributes must be plain instance
     attributes (not properties) so that :func:`isinstance` / duck-typing
     checks work correctly without calling any methods.
+
+    Two optional members (not part of the protocol, so existing extractors
+    keep passing :func:`isinstance`) tune the comparison:
+
+    * ``supports_overloads: bool`` — signatures sharing an ``fqname`` are
+      overloads.  Default *False*: the last definition wins.
+    * ``async_breaks_callers(old_sig, new_sig) -> bool`` — whether switching
+      between sync and async breaks callers.  Default: always.
     """
 
     #: Canonical lower-case language name, e.g. ``"python"`` or ``"typescript"``.

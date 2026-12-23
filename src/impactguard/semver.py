@@ -14,6 +14,8 @@ from typing import Any
 # Change prefixes that indicate a breaking API change
 _BREAKING_PREFIXES = (
     "REMOVED:",
+    "OVERLOAD_REMOVED:",
+    "ASYNC_CHANGED:",
     "POSITIONAL_REMOVED:",
     "POSITIONAL_REORDER",
     "REQUIRED_POSITIONAL_ADDED:",

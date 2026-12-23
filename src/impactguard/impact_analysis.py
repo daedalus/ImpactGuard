@@ -3,6 +3,7 @@ import sys
 from typing import Any
 
 from ._logging import get_logger
+from .overloads import add_signature, overloads_of
 from .risk_model import exposure
 from .runtime_intelligence import (
     build_runtime_index,
@@ -38,7 +39,7 @@ def load_funcs(path: str) -> dict[str, dict[str, Any]]:
     for entry in data:
         if not isinstance(entry, dict) or "fqname" not in entry:
             continue
-        result[entry["fqname"]] = entry
+        add_signature(result, entry)
     return result
 
 
@@ -367,8 +368,10 @@ def analyze(
 
         f = funcs[target]
 
-        problem = _arity_problem(call, f)
-        if problem is None:
+        # Resolved by the compiler, so matching any one overload is enough.
+        problems = [_arity_problem(call, o) for o in overloads_of(f)]
+        problem = problems[-1]
+        if problem is None or None in problems:
             continue
 
         directly_affected.add(target)

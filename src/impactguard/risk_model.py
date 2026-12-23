@@ -13,6 +13,7 @@ _log = get_logger(__name__)
 #   patterns:
 #
 #   REMOVED (1.0) — function is gone; every caller breaks unconditionally.
+#   OVERLOAD_REMOVED (1.0) — as REMOVED, for callers of that overload.
 #   REQUIRED (0.9) — new required positional/keyword argument; callers that
 #       don't pass it raise TypeError at runtime.
 #   POSITIONAL_REORDER / KWONLY_REMOVED (0.8) — positional callers break
@@ -41,6 +42,7 @@ _log = get_logger(__name__)
 #   REMOVED = 0.95
 SEVERITY_SCORES = {
     "REMOVED": 1.0,
+    "OVERLOAD_REMOVED": 1.0,
     "REQUIRED": 0.9,
     "POSITIONAL_REMOVED": 1.0,
     "POSITIONAL_REORDER": 0.8,
@@ -53,6 +55,7 @@ SEVERITY_SCORES = {
     "DECORATOR_ADDED": 0.1,  # Adding decorators is typically non-breaking (e.g. @lru_cache, @staticmethod)
     "OPTIONAL": 0.3,
     "ADDED": 0.1,
+    "OVERLOAD_ADDED": 0.1,
     "DEPRECATED_REMOVED": 0.15,
     "TYPE_WIDENED": 0.05,
     "RETURN_TYPE_WIDENED": 0.05,
@@ -186,6 +189,7 @@ def confidence(samples: int, threshold: int | None = None) -> float:
 _UNCONDITIONAL_HIGH = frozenset(
     {
         "REMOVED",
+        "OVERLOAD_REMOVED",
         "POSITIONAL_REMOVED",
         "REQUIRED_POSITIONAL_ADDED",
         "REQUIRED_KWONLY_ADDED",

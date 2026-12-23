@@ -216,6 +216,7 @@ class KotlinExtractor:
 
     language: str = "kotlin"
     extensions: list[str] = [".kt", ".kts"]
+    supports_overloads: bool = True
 
     def extract_signatures(
         self,
@@ -228,6 +229,12 @@ class KotlinExtractor:
     def extract_calls(self, path: Path) -> list[dict[str, Any]]:
         """Extract call sites from a Kotlin file."""
         return _extract_calls_with_tree_sitter(path)
+
+    def async_breaks_callers(
+        self, _old_sig: dict[str, Any], new_sig: dict[str, Any]
+    ) -> bool:
+        """Only gaining ``suspend`` breaks: async code can call a plain function."""
+        return bool(new_sig["is_async"])
 
     def parse_union_members(self, type_str: str) -> frozenset[str]:
         """Parse a Kotlin type string into member types.

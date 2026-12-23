@@ -1459,7 +1459,7 @@ def _extract_git_ref_signatures(ref: str, dest: Path) -> list[dict[str, Any]]:
 
 def _classify_nonbreaking_item(item: str) -> str | None:
     """Classify a nonbreaking change item by its prefix."""
-    if item.startswith("ADDED: "):
+    if item.startswith(("ADDED: ", "OVERLOAD_ADDED: ")):
         return "added"
     if item.startswith("OPTIONAL_POSITIONAL_ADDED: "):
         return "changed_nonbreaking"
@@ -1471,7 +1471,7 @@ def _classify_nonbreaking_item(item: str) -> str | None:
 def _strip_nonbreaking_prefix(item: str, category: str) -> str:
     """Remove the known prefix from a nonbreaking change item."""
     if category == "added":
-        return item.replace("ADDED: ", "")
+        return item.removeprefix("OVERLOAD_").removeprefix("ADDED: ")
     if item.startswith("OPTIONAL_POSITIONAL_ADDED: "):
         return item.replace("OPTIONAL_POSITIONAL_ADDED: ", "")
     return item.replace("OPTIONAL_KWONLY_ADDED: ", "")
@@ -1479,6 +1479,8 @@ def _strip_nonbreaking_prefix(item: str, category: str) -> str:
 
 def _is_breaking_signature_change(item: str) -> bool:
     """Return True if a breaking change item is a signature-level change."""
+    if item.startswith(("OVERLOAD_REMOVED: ", "ASYNC_CHANGED: ")):
+        return True
     return "POSITIONAL" in item or "KWONLY" in item or "REQUIRED" in item
 
 
@@ -1508,8 +1510,9 @@ def _categorize_changelog_changes(
 
 def _format_func_item(item: str) -> str:
     """Extract and format a function name from a changelog item."""
-    func_name = item.split(":")[-1] if ":" in item else item
-    return f"- `{func_name}`"
+    # An overload label may itself contain ":" (``std::string``).
+    fqname, paren, types = item.partition(" (")
+    return f"- `{fqname.split(':')[-1]}{paren}{types}`"
 
 
 def _build_changelog_text(comparison: dict[str, list[str]]) -> str:

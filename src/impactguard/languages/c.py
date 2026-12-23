@@ -347,6 +347,7 @@ class CppExtractor(_BaseCStyleExtractor):
 
     language: str = "cpp"
     extensions: list[str] = _CPP_EXTENSIONS
+    supports_overloads: bool = True
     _use_cpp: bool = True
 
 
