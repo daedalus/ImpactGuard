@@ -16,6 +16,7 @@ _log = get_logger(__name__)
 #   OVERLOAD_REMOVED (1.0) — as REMOVED, for callers of that overload.
 #   REQUIRED (0.9) — new required positional/keyword argument; callers that
 #       don't pass it raise TypeError at runtime.
+#   DEFAULT_REMOVED (0.9) — as REQUIRED, for callers that omit the argument.
 #   POSITIONAL_REORDER / KWONLY_REMOVED (0.8) — positional callers break
 #       silently (wrong values) or loudly (TypeError), equally severe.
 #   *args/*kwargs_REMOVED (0.7) — callers passing extra positional/keyword
@@ -44,6 +45,7 @@ SEVERITY_SCORES = {
     "REMOVED": 1.0,
     "OVERLOAD_REMOVED": 1.0,
     "REQUIRED": 0.9,
+    "DEFAULT_REMOVED": 0.9,
     "POSITIONAL_REMOVED": 1.0,
     "POSITIONAL_REORDER": 0.8,
     "KWONLY_REMOVED": 0.8,
@@ -190,6 +192,7 @@ _UNCONDITIONAL_HIGH = frozenset(
     {
         "REMOVED",
         "OVERLOAD_REMOVED",
+        "DEFAULT_REMOVED",
         "POSITIONAL_REMOVED",
         "REQUIRED_POSITIONAL_ADDED",
         "REQUIRED_KWONLY_ADDED",

@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `compare` reports a parameter that lost its default as `DEFAULT_REMOVED`
+  (breaking). Kotlin and C# defaults and Kotlin `vararg` were never extracted;
+  they are now. May turn a passing gate red. Regenerate Kotlin and C#
+  baselines: old ones hold no defaults
 - Swift methods in an `extension`, a `protocol` or a nested type are keyed by
   the full type path (`a.swift:A.B.f`, was `a.swift:f` or `a.swift:B.f`), so
   removing one is reported even if another type declares the same method.

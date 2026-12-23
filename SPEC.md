@@ -475,6 +475,8 @@ All `check-*` commands accept:
 - Entries sharing an `fqname` are overloads in Java, Kotlin, C#, C++ and Swift (`OVERLOAD_REMOVED` / `OVERLOAD_ADDED`); elsewhere the last one wins
 - `positional[*].name`: in Swift, the argument label callers write (`_` when there is none)
 - `positional[*].type` / `kwonly[*].type`: Type annotation string or `null`
+- `positional[*].variadic` (Kotlin, Swift): `true` for a variadic parameter, which also has `has_default: true`
+- A parameter whose `has_default` goes from `true` to `false` is reported as `DEFAULT_REMOVED` (breaking)
 
 ### Baseline JSON
 ```json

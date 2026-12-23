@@ -1479,7 +1479,7 @@ def _strip_nonbreaking_prefix(item: str, category: str) -> str:
 
 def _is_breaking_signature_change(item: str) -> bool:
     """Return True if a breaking change item is a signature-level change."""
-    if item.startswith(("OVERLOAD_REMOVED: ", "ASYNC_CHANGED: ")):
+    if item.startswith(("OVERLOAD_REMOVED: ", "ASYNC_CHANGED: ", "DEFAULT_REMOVED: ")):
         return True
     return "POSITIONAL" in item or "KWONLY" in item or "REQUIRED" in item
 

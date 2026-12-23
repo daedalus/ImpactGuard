@@ -151,6 +151,7 @@ def _parse_param(node: Any, source: bytes) -> tuple[dict[str, Any], bool]:
         "name": (node_text(label, source).strip("`") if label else "") or "_",
         "has_default": is_variadic,  # a variadic accepts zero arguments
         "type": type_str,
+        "variadic": is_variadic,
     }
     return arg, is_variadic
 

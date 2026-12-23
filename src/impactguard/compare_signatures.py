@@ -114,6 +114,7 @@ def _normalize_arg(arg: object) -> dict[str, Any] | None:
     # A missing/garbled ``has_default`` is treated as *required*: that errs
     # on the side of reporting a breaking change rather than hiding one.
     out["has_default"] = _as_flag(arg.get("has_default"))
+    out["variadic"] = _as_flag(arg.get("variadic"))
     if not isinstance(out.get("type"), str):
         out["type"] = None
     return out
@@ -569,6 +570,49 @@ def _collect_added_removed_changes(
         nonbreaking.append(f"ADDED: {fqname}")
 
 
+def _successor(
+    index: int,
+    old_arg: dict[str, Any],
+    new_pos: list[dict[str, Any]],
+    old_names: set[str],
+    new_by_name: dict[str, dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Return what became of positional *old_arg*, or *None* if it is gone.
+
+    A parameter is followed by name; an unknown name in its slot is a rename.
+    The slot goes first because placeholder names (``_``) can repeat.
+    """
+    slot = new_pos[index] if index < len(new_pos) else None
+    name = old_arg["name"]
+    if slot is not None and slot["name"] == name:
+        return slot
+    if name in new_by_name:
+        return new_by_name[name]
+    if slot is not None and slot["name"] not in old_names:
+        return slot
+    return None
+
+
+def _compare_defaults(
+    fqname: str,
+    old_sig: dict[str, Any],
+    new_sig: dict[str, Any],
+    breaking: list[str],
+) -> None:
+    """Report positional parameters that lost their default value."""
+    old_pos, new_pos = old_sig["positional"], new_sig["positional"]
+    old_names = {arg["name"] for arg in old_pos}
+    new_by_name = {arg["name"]: arg for arg in new_pos}
+    for index, old_arg in enumerate(old_pos):
+        if is_required(old_arg):
+            continue
+        if old_arg["variadic"] and not new_sig["vararg"]:
+            continue  # already reported as *args_REMOVED
+        new_arg = _successor(index, old_arg, new_pos, old_names, new_by_name)
+        if new_arg is not None and is_required(new_arg):
+            breaking.append(f"DEFAULT_REMOVED: {fqname} '{old_arg['name']}'")
+
+
 def _compare_positional_args(
     fqname: str,
     old_sig: dict[str, Any],
@@ -608,9 +652,11 @@ def _compare_kwonly_args(
     old_kw = {arg["name"]: arg for arg in old_sig["kwonly"]}
     new_kw = {arg["name"]: arg for arg in new_sig["kwonly"]}
 
-    for name in old_kw:
+    for name, old_arg in old_kw.items():
         if name not in new_kw:
             breaking.append(f"KWONLY_REMOVED: {fqname} '{name}'")
+        elif not is_required(old_arg) and is_required(new_kw[name]):
+            breaking.append(f"DEFAULT_REMOVED: {fqname} '{name}'")
 
     for name, new_arg in new_kw.items():
         if name in old_kw:
@@ -822,6 +868,7 @@ def _compare_signature(
 ) -> None:
     """Compare two versions of one signature."""
     _compare_positional_args(fqname, old_sig, new_sig, breaking, nonbreaking)
+    _compare_defaults(fqname, old_sig, new_sig, breaking)
     old_kw, new_kw = _compare_kwonly_args(
         fqname, old_sig, new_sig, breaking, nonbreaking
     )
