@@ -17,14 +17,14 @@ OVERLOADS = "overloads"
 Signature = dict[str, Any]
 
 
-def _supports_overloads(fqname: object) -> bool:
-    """Return True if the language of *fqname*'s file has overloading."""
+def _language_flag(fqname: object, flag: str) -> bool:
+    """Return an optional boolean *flag* of the extractor for *fqname*'s file."""
     if not isinstance(fqname, str):
         return False
     from .languages.lib.registry import get_extractor
 
     extractor = get_extractor(fqname.rpartition(":")[0])
-    return bool(getattr(extractor, "supports_overloads", False))
+    return bool(getattr(extractor, flag, False))
 
 
 def add_signature(index: dict[str, Signature], sig: Signature) -> None:
@@ -32,7 +32,7 @@ def add_signature(index: dict[str, Signature], sig: Signature) -> None:
     fqname = sig["fqname"]
     sig.pop(OVERLOADS, None)  # internal key: never trusted from input
     previous = index.get(fqname)
-    if previous is None or not _supports_overloads(fqname):
+    if previous is None or not _language_flag(fqname, "supports_overloads"):
         index[fqname] = sig
         return
     members = overloads_of(previous)
@@ -64,15 +64,26 @@ def _type_text(arg: dict[str, Any]) -> str:
     return " ".join(str(arg.get("type") or arg["name"]).split())
 
 
-def _overload_key(sig: Signature) -> tuple[tuple[str, ...], bool]:
-    """Identify an overload by its parameter types."""
-    return tuple(_type_text(a) for a in sig["positional"]), sig["vararg"]
+def _result_text(sig: Signature) -> str:
+    """Render what follows the parameters, e.g. `` async -> Int``."""
+    effect = " async" if sig.get("is_async") else ""
+    result = sig.get("return_type")
+    return f"{effect} -> {' '.join(result.split())}" if result else effect
+
+
+def _overload_key(sig: Signature) -> tuple[tuple[str, ...], bool, str]:
+    """Identify an overload by whatever its language tells overloads apart by."""
+    args = sig["positional"]
+    if not _language_flag(sig["fqname"], "labelled_overloads"):
+        return tuple(_type_text(a) for a in args), sig["vararg"], ""
+    labelled = tuple(f"{a['name']}: {_type_text(a)}" for a in args)
+    return labelled, sig["vararg"], _result_text(sig)
 
 
 def overload_label(sig: Signature) -> str:
-    """Render an overload's parameter types, e.g. ``(int, String)``."""
-    types, vararg = _overload_key(sig)
-    return f"({', '.join((*types, '...') if vararg else types)})"
+    """Render an overload's key, e.g. ``(int, String)``."""
+    params, vararg, result = _overload_key(sig)
+    return f"({', '.join((*params, '...') if vararg else params)}){result}"
 
 
 def pair_overloads(
@@ -80,7 +91,7 @@ def pair_overloads(
 ) -> list[tuple[Signature | None, Signature | None]]:
     """Match two overload sets; an unmatched side is *None*.
 
-    Identical parameter types match first.  What is left is treated as edited:
+    Identical overloads match first.  What is left is treated as edited:
     same arity first, then declaration order.
     """
     if len(old) == len(new) == 1:
