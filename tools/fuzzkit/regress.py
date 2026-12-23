@@ -1146,6 +1146,39 @@ def _reg_swift_type_scope(rng: random.Random, workdir: Path) -> RegressionCheck:
     return check
 
 
+# (type header, member body, whether members default to the header's access)
+_SWIFT_ACCESS_SCOPES = (
+    ("extension", " {}", True),
+    ("protocol", "", True),
+    ("struct", " {}", False),
+    ("enum", " {}", False),
+)
+_SWIFT_ACCESS = ("public ", "internal ", "private ", "")
+
+
+def _reg_swift_member_access(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """Members of public Swift extensions and protocols read as private.
+
+    Oracle: a member's own modifier wins; without one, only an extension or
+    protocol lends its access.
+    """
+    header, body, lends = rng.choice(_SWIFT_ACCESS_SCOPES)
+    outer = rng.choice(_SWIFT_ACCESS)
+    own = "" if header == "protocol" else rng.choice(_SWIFT_ACCESS)
+    member = f"{own}func {_rand_ident(rng)}(a: Int){body}"
+    source = f"{outer}{header} {_rand_ident(rng, 'S')} {{\n{member}\n}}\n"
+    expected = (own or (outer if lends else "")) == "public "
+
+    def check() -> str | None:
+        path = workdir / "a.swift"
+        path.write_text(source, encoding="utf-8")
+        found = require_extractor("swift").extract_signatures([str(path)])
+        exported = [s["exported"] for s in found]
+        return None if exported == [expected] else f"{source!r}: exported={exported}"
+
+    return check
+
+
 def _reg_async_switch(rng: random.Random, workdir: Path) -> RegressionCheck:
     """compare() ignored ``is_async``; a switch must be reported both ways."""
     name = _rand_ident(rng)
@@ -1194,6 +1227,7 @@ REGRESSION_MUTATORS: dict[
     "async_switch": _reg_async_switch,
     "swift_params": _reg_swift_params,
     "swift_type_scope": _reg_swift_type_scope,
+    "swift_member_access": _reg_swift_member_access,
     # pre-existing regression tests / adversarial generator
     "diff_dash_lines": _reg_diff_dash_lines,
     "adversarial_noise": _reg_adversarial_noise,
