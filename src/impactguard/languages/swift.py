@@ -29,6 +29,15 @@ from .lib.shared import (
 
 _SWIFT_LANGUAGE = _SwiftLanguage(_swift_lang.language())
 
+_COMMENTS = ("comment", "multiline_comment")
+
+# Parameter modifiers the grammar reads as the type, leaving the type in an
+# ERROR node after the parameter.
+_UNPARSED_MODIFIERS = ("isolated", "sending")
+
+# Return type of a function that declares none; ``()`` is its other spelling.
+_VOID = "Void"
+
 
 # ── Tree-sitter helpers ───────────────────────────────────────────────────────
 
@@ -61,53 +70,57 @@ def _has_modifier(node: Any, source: bytes, modifier: str) -> bool:
     return False
 
 
-def _parse_parameter_child(c: Any, source: bytes, acc: dict[str, Any]) -> None:
-    ct = c.type
-    if ct in ("simple_identifier", "wildcard_pattern") and acc["name"] is None:
-        acc["name"] = node_text(c, source)
-    elif ct == ":":
-        acc["colon_seen"] = True
-    elif acc["colon_seen"] and ct not in ("=",) and acc["type_str"] is None:
-        acc["type_str"] = node_text(c, source).strip()
-    elif ct == "=":
-        acc["has_default"] = True
-    elif ct == "...":
-        acc["is_variadic"] = True
+def _parse_param(node: Any, source: bytes) -> tuple[dict[str, Any], bool]:
+    """Parse a ``parameter`` node into an argument dict and variadic flag."""
+    # Callers write the external label, so that is the name to compare.
+    label = node.child_by_field_name("external_name") or node.child_by_field_name(
+        "name"
+    )
+    after_colon = False
+    is_variadic = False
+    type_nodes: list[Any] = []
+    for child in node.children:
+        if child.type == ":":
+            after_colon = True
+        elif child.type == "...":
+            is_variadic = True
+        elif after_colon and child.type not in _COMMENTS:
+            type_nodes.append(child)
+
+    type_str: str | None = None
+    if type_nodes:
+        span = source[type_nodes[0].start_byte : type_nodes[-1].end_byte]
+        type_str = span.decode("utf-8", errors="replace")
+    arg = {
+        "name": (node_text(label, source).strip("`") if label else "") or "_",
+        "has_default": is_variadic,  # a variadic accepts zero arguments
+        "type": type_str,
+    }
+    return arg, is_variadic
 
 
-def _parse_params(
-    params_node: Any | None,
-    source: bytes,
-) -> tuple[list[dict[str, Any]], bool]:
-    """Parse a Swift parameter list node."""
+def _parse_params(node: Any, source: bytes) -> tuple[list[dict[str, Any]], bool]:
+    """Parse the parameters of a Swift function declaration.
+
+    The grammar has no parameter-list node: each ``parameter``, and the ``=``
+    of its default value, is a direct child of the declaration.
+    """
     positional: list[dict[str, Any]] = []
     has_vararg = False
 
-    if params_node is None:
-        return positional, has_vararg
-
-    for child in params_node.children:
-        if child.type in ("(", ")", ","):
-            continue
+    for child in node.children:
+        if child.type == ")":
+            break
         if child.type == "parameter":
-            acc: dict[str, Any] = {
-                "name": None,
-                "type_str": None,
-                "has_default": False,
-                "is_variadic": False,
-                "colon_seen": False,
-            }
-            for c in child.children:
-                _parse_parameter_child(c, source, acc)
-            if acc["is_variadic"]:
-                has_vararg = True
-            positional.append(
-                {
-                    "name": acc["name"] or "_",
-                    "has_default": acc["has_default"],
-                    "type": acc["type_str"],
-                }
-            )
+            arg, is_variadic = _parse_param(child, source)
+            has_vararg = has_vararg or is_variadic
+            positional.append(arg)
+        elif not positional:
+            continue
+        elif child.type == "=":
+            positional[-1]["has_default"] = True
+        elif child.type == "ERROR" and positional[-1]["type"] in _UNPARSED_MODIFIERS:
+            positional[-1]["type"] += f" {node_text(child, source)}"
 
     return positional, has_vararg
 
@@ -146,16 +159,20 @@ def _process_function(
     funcs: list[dict[str, Any]],
 ) -> None:
     """Extract a signature from a Swift function declaration."""
-    name_node = child_of_type(node, "simple_identifier")
-    if name_node is None and node.type == "init_declaration":
+    is_init = node.type == "init_declaration"
+    # An init may have an identifier child too: a default value.
+    name_node = None if is_init else child_of_type(node, "simple_identifier")
+    if is_init:
         name = "init"
     elif name_node is not None:
         name = node_text(name_node, source)
     else:
         return
 
-    params_node = child_of_type(node, "parameter_clause", "function_value_parameters")
-    positional, has_vararg = _parse_params(params_node, source)
+    positional, has_vararg = _parse_params(node, source)
+    return_type = _arrow_return_type(node, source)
+    if not is_init and return_type in (None, "()"):
+        return_type = _VOID
 
     is_async = _has_modifier(node, source, "async") or _lookahead_async(node, source)
 
@@ -183,7 +200,7 @@ def _process_function(
             "vararg": has_vararg,
             "kwarg": False,
             "class_name": class_name,
-            "return_type": _arrow_return_type(node, source),
+            "return_type": return_type,
             "decorators": [],
             "is_async": is_async,
             "ignored": has_ignore_comment(source, node.start_point[0]),
@@ -230,16 +247,32 @@ def _extract_with_tree_sitter(
     return all_funcs
 
 
+def _call_args(node: Any, source: bytes) -> dict[str, Any]:
+    """Return the argument fields of a call: labels are its keywords."""
+    suffix = child_of_type(node, "call_suffix")
+    arg_list = child_of_type(suffix, "value_arguments") if suffix else None
+    values = [
+        c for c in (arg_list.children if arg_list else []) if c.type == "value_argument"
+    ]
+    labels = [child_of_type(v, "value_argument_label") for v in values]
+    keywords = [node_text(label, source).strip("`") for label in labels if label]
+    unlabelled = len(values) - len(keywords)
+    if keywords and unlabelled:
+        # ``f(a: 1, 2)``: the bare value fills a ``_`` parameter after ``a``.
+        keywords.append("_")
+    # A trailing closure fills a parameter it does not name: arity unknown.
+    trailing = suffix is not None and child_of_type(suffix, "lambda_literal")
+    return {"args": unlabelled, "kwargs": keywords, "has_starargs": bool(trailing)}
+
+
 def _extract_calls_with_tree_sitter(path: Path) -> list[dict[str, Any]]:
     return extract_calls_with_tree_sitter(
         path,
         "swift",
         _SWIFT_LANGUAGE,
-        args_type="call_suffix",
         ident_type="simple_identifier",
         member_map={"navigation_expression": None},
-        count_args="include",
-        count_types={"value_argument"},
+        call_args=_call_args,
     )
 
 
@@ -251,6 +284,8 @@ class SwiftExtractor:
 
     language: str = "swift"
     extensions: list[str] = [".swift"]
+    supports_overloads: bool = True
+    labelled_overloads: bool = True
 
     def extract_signatures(
         self,

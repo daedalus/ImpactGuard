@@ -1031,6 +1031,68 @@ def _reg_overload_lost(rng: random.Random, workdir: Path) -> RegressionCheck:
     return check
 
 
+_SWIFT_TYPES = ("Int", "[Int]", "inout Int", "Int?", "(Int) -> Int", "[String: Int]")
+_SWIFT_DEFAULTS = ("1", "{ (z: Int) in z }", "g(z: 1)", "[:]", "other")
+
+
+def _rand_swift_param(rng: random.Random) -> tuple[str, tuple[str, str, bool]]:
+    """Return a Swift parameter and the (name, type, optional) to extract."""
+    label, internal = _rand_ident(rng, "l"), _rand_ident(rng, "p")
+    spelled = rng.choice([label, f"{label} {internal}", f"_ {internal}"])
+    type_ = rng.choice(_SWIFT_TYPES)
+    suffix = rng.choice(["", "...", f" = {rng.choice(_SWIFT_DEFAULTS)}"])
+    name = "_" if spelled.startswith("_") else label
+    return f"{spelled}: {type_}{suffix}", (name, type_, bool(suffix))
+
+
+def _reg_swift_params(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """Swift signatures were extracted without parameters.
+
+    Oracle: the parameters come back as generated, and dropping either of two
+    overloads that differ by label or return type reports exactly that one.
+    """
+    name = _rand_ident(rng)
+    params = [_rand_swift_param(rng) for _ in range(rng.randint(1, 5))]
+    spelled = ", ".join(source for source, _ in params)
+    header = rng.choice([f"func {name}", "init"])
+    twins = rng.choice(
+        [
+            (f"{name}(a: Int) -> Int", f"{name}(b: Int) -> Int"),
+            (f"{name}(a: Int) -> Int", f"{name}(a: Int) -> String"),
+        ]
+    )
+    lost = rng.randrange(len(twins))
+
+    def check() -> str | None:
+        from impactguard.compare_signatures import compare
+
+        path = workdir / "a.swift"
+
+        def swift_sigs(source: str) -> list[dict[str, Any]]:
+            path.write_text(source, encoding="utf-8")
+            return require_extractor("swift").extract_signatures([str(path)])
+
+        (sig,) = swift_sigs(f"struct S {{ {header}({spelled}) {{}} }}\n")
+        found = [(p["name"], p["type"], p["has_default"]) for p in sig["positional"]]
+        if found != [expected for _, expected in params]:
+            return f"({spelled}) extracted as {found}"
+
+        both = [f"func {twin} {{}}\n" for twin in twins]
+        old = swift_sigs("".join(both))
+        control = compare(
+            old, swift_sigs("".join(reversed(both))), include_private=True
+        )
+        if any(control.values()):
+            return f"overload order changed the result: {control}"
+        result = compare(old, swift_sigs(both[1 - lost]), include_private=True)
+        label = twins[lost].removeprefix(name)
+        if result["breaking"] != [f"OVERLOAD_REMOVED: a.swift:{name} {label}"]:
+            return f"lost {twins[lost]}: {result['breaking']}"
+        return None
+
+    return check
+
+
 def _reg_async_switch(rng: random.Random, workdir: Path) -> RegressionCheck:
     """compare() ignored ``is_async``; a switch must be reported both ways."""
     name = _rand_ident(rng)
@@ -1077,6 +1139,7 @@ REGRESSION_MUTATORS: dict[
     "staged_module_lost": _reg_staged_module_lost,
     "overload_lost": _reg_overload_lost,
     "async_switch": _reg_async_switch,
+    "swift_params": _reg_swift_params,
     # pre-existing regression tests / adversarial generator
     "diff_dash_lines": _reg_diff_dash_lines,
     "adversarial_noise": _reg_adversarial_noise,
