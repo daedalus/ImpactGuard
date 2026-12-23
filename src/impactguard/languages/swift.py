@@ -29,6 +29,21 @@ from .lib.shared import (
 
 _SWIFT_LANGUAGE = _SwiftLanguage(_swift_lang.language())
 
+# The grammar parses class, struct, enum, actor and extension alike.
+_TYPE_DECLARATIONS = frozenset({"class_declaration", "protocol_declaration"})
+
+# What may stand between a member and its type; ERROR: a recovered body.
+_TYPE_BODIES = frozenset({"class_body", "enum_class_body", "protocol_body", "ERROR"})
+
+_PUBLIC_ACCESS = frozenset({"public", "open"})
+
+# ``extension [Int]`` extends ``Array``; likewise ``[K: V]`` and ``T?``.
+_SUGARED_TYPES = {
+    "array_type": "Array",
+    "dictionary_type": "Dictionary",
+    "optional_type": "Optional",
+}
+
 _COMMENTS = ("comment", "multiline_comment")
 
 # Parameter modifiers the grammar reads as the type, leaving the type in an
@@ -42,20 +57,33 @@ _VOID = "Void"
 # ── Tree-sitter helpers ───────────────────────────────────────────────────────
 
 
+def _type_name(declaration: Any, source: bytes) -> str | None:
+    """Return the declared type's name, without generic arguments or backticks."""
+    name_node = declaration.child_by_field_name("name")
+    if name_node is None:
+        return None
+    if name_node.type in _SUGARED_TYPES:
+        return _SUGARED_TYPES[name_node.type]
+    # An extension's name is a ``user_type`` holding one identifier per segment.
+    parts = [name_node] if name_node.type == "type_identifier" else name_node.children
+    return ".".join(
+        node_text(part, source).strip("`")
+        for part in parts
+        if part.type == "type_identifier"
+    )
+
+
 def _class_name_for_method(node: Any, source: bytes) -> str | None:
-    """Walk up the tree to find the enclosing class/struct/extension name."""
+    """Return the dotted path of the enclosing types, outermost first."""
+    names: list[str] = []
     parent = node.parent
     while parent is not None:
-        if parent.type in (
-            "class_declaration",
-            "struct_declaration",
-            "extension_declaration",
-        ):
-            name_node = child_of_type(parent, "type_identifier", "simple_identifier")
-            if name_node is not None:
-                return node_text(name_node, source)
+        if parent.type in _TYPE_DECLARATIONS:
+            name = _type_name(parent, source)
+            if name:
+                names.append(name)
         parent = parent.parent
-    return None
+    return ".".join(reversed(names)) or None
 
 
 def _has_modifier(node: Any, source: bytes, modifier: str) -> bool:
@@ -68,6 +96,34 @@ def _has_modifier(node: Any, source: bytes, modifier: str) -> bool:
                 if node_text(mod, source).strip() == modifier:
                     return True
     return False
+
+
+def _access_level(node: Any, source: bytes) -> str | None:
+    """Return the access modifier written on *node*, if any."""
+    modifiers = child_of_type(node, "modifiers")
+    access = child_of_type(modifiers, "visibility_modifier") if modifiers else None
+    return node_text(access, source) if access else None
+
+
+def _lends_access(declaration: Any) -> bool:
+    """Return True if members default to the access of *declaration*."""
+    return child_of_type(declaration, "extension", "protocol") is not None
+
+
+def _is_exported(node: Any, source: bytes) -> bool:
+    """Return True if *node* is public, by itself or through its type.
+
+    Members of an extension or protocol default to its access level; those of
+    any other type, and local functions, default to internal.
+    """
+    declaration = node
+    while (access := _access_level(declaration, source)) is None:
+        declaration = declaration.parent
+        while declaration is not None and declaration.type in _TYPE_BODIES:
+            declaration = declaration.parent
+        if declaration is None or not _lends_access(declaration):
+            return False
+    return access in _PUBLIC_ACCESS
 
 
 def _parse_param(node: Any, source: bytes) -> tuple[dict[str, Any], bool]:
@@ -176,9 +232,6 @@ def _process_function(
 
     is_async = _has_modifier(node, source, "async") or _lookahead_async(node, source)
 
-    exported = _has_modifier(node, source, "public") or _has_modifier(
-        node, source, "open"
-    )
     class_name = _class_name_for_method(node, source)
 
     if class_name:
@@ -204,7 +257,7 @@ def _process_function(
             "decorators": [],
             "is_async": is_async,
             "ignored": has_ignore_comment(source, node.start_point[0]),
-            "exported": exported,
+            "exported": _is_exported(node, source),
         }
     )
 

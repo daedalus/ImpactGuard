@@ -1093,6 +1093,92 @@ def _reg_swift_params(rng: random.Random, workdir: Path) -> RegressionCheck:
     return check
 
 
+# (type template, method body): only protocol requirements have no body.
+_SWIFT_SCOPES = (
+    ("extension {0} {{\n{1}}}\n", " {}"),
+    ("extension {0}.In {{\n{1}}}\n", " {}"),
+    ("protocol {0} {{\n{1}}}\n", ""),
+    ("struct {0} {{\nstruct In {{\n{1}}}\n}}\n", " {}"),
+)
+
+
+def _reg_swift_type_scope(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """Same-named methods of different Swift types shared one fqname.
+
+    Oracle: swapping the types changes nothing (control); dropping the method
+    from one type reports exactly one removal.
+    """
+    name = _rand_ident(rng)
+    scopes = {_rand_ident(rng, p): rng.choice(_SWIFT_SCOPES) for p in ("S", "T")}
+    lost = rng.choice(sorted(scopes))
+
+    def check() -> str | None:
+        from impactguard.compare_signatures import compare
+
+        extractor = require_extractor("swift")
+        path = workdir / "a.swift"
+
+        def scoped_sigs(
+            order: list[str], without: str | None = None
+        ) -> list[dict[str, Any]]:
+            source = ""
+            for type_name in order:
+                wrap, body = scopes[type_name]
+                method = f"func {name}(a: Int){body}\n"
+                source += wrap.format(type_name, "" if type_name == without else method)
+            path.write_text(source, encoding="utf-8")
+            return extractor.extract_signatures([str(path)])
+
+        order = sorted(scopes)
+        old = scoped_sigs(order)
+        if len(old) != len(order):
+            return f"extracted {len(old)} of {len(order)} methods"
+        control = compare(old, scoped_sigs(order[::-1]), include_private=True)
+        if any(control.values()):
+            return f"type order changed the result: {control}"
+        breaking = compare(old, scoped_sigs(order, lost), include_private=True)[
+            "breaking"
+        ]
+        if len(breaking) == 1 and breaking[0].startswith(f"REMOVED: a.swift:{lost}."):
+            return None
+        return f"{name} lost from {lost}: {breaking}"
+
+    return check
+
+
+# (type header, member body, whether members default to the header's access)
+_SWIFT_ACCESS_SCOPES = (
+    ("extension", " {}", True),
+    ("protocol", "", True),
+    ("struct", " {}", False),
+    ("enum", " {}", False),
+)
+_SWIFT_ACCESS = ("public ", "internal ", "private ", "")
+
+
+def _reg_swift_member_access(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """Members of public Swift extensions and protocols read as private.
+
+    Oracle: a member's own modifier wins; without one, only an extension or
+    protocol lends its access.
+    """
+    header, body, lends = rng.choice(_SWIFT_ACCESS_SCOPES)
+    outer = rng.choice(_SWIFT_ACCESS)
+    own = "" if header == "protocol" else rng.choice(_SWIFT_ACCESS)
+    member = f"{own}func {_rand_ident(rng)}(a: Int){body}"
+    source = f"{outer}{header} {_rand_ident(rng, 'S')} {{\n{member}\n}}\n"
+    expected = (own or (outer if lends else "")) == "public "
+
+    def check() -> str | None:
+        path = workdir / "a.swift"
+        path.write_text(source, encoding="utf-8")
+        found = require_extractor("swift").extract_signatures([str(path)])
+        exported = [s["exported"] for s in found]
+        return None if exported == [expected] else f"{source!r}: exported={exported}"
+
+    return check
+
+
 def _reg_async_switch(rng: random.Random, workdir: Path) -> RegressionCheck:
     """compare() ignored ``is_async``; a switch must be reported both ways."""
     name = _rand_ident(rng)
@@ -1140,6 +1226,8 @@ REGRESSION_MUTATORS: dict[
     "overload_lost": _reg_overload_lost,
     "async_switch": _reg_async_switch,
     "swift_params": _reg_swift_params,
+    "swift_type_scope": _reg_swift_type_scope,
+    "swift_member_access": _reg_swift_member_access,
     # pre-existing regression tests / adversarial generator
     "diff_dash_lines": _reg_diff_dash_lines,
     "adversarial_noise": _reg_adversarial_noise,

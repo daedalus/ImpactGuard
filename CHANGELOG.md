@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Swift methods in an `extension`, a `protocol` or a nested type are keyed by
+  the full type path (`a.swift:A.B.f`, was `a.swift:f` or `a.swift:B.f`), so
+  removing one is reported even if another type declares the same method.
+  **Regenerate Swift baselines**: old fqnames show up as removed
+- Members of a Swift `public extension` or `public protocol` count as public, so
+  `compare` reports their changes. May turn a passing gate red
 - Swift signatures include their parameters, and Swift overloads are compared
   one by one, also by label, return type and `async`. Swift calls carry their
   arguments. Regenerate Swift baselines: old ones hold no parameters
