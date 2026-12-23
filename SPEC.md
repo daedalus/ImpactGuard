@@ -472,10 +472,10 @@ All `check-*` commands accept:
 - `return_type`: Return annotation string (e.g. `"str"`, `"list[int]"`) or `null`
 - `decorators`: List of decorator expression strings (e.g. `["staticmethod", "deprecated"]`)
 - `is_async`: `true` when the function is `async def`; a switch is reported as `ASYNC_CHANGED` where it breaks callers in that language
-- Entries sharing an `fqname` are overloads in Java, Kotlin, Swift, C# and C++ (`OVERLOAD_REMOVED` / `OVERLOAD_ADDED`); elsewhere the last one wins
+- Entries sharing an `fqname` are overloads in Java, Kotlin, C#, C++ and Swift (`OVERLOAD_REMOVED` / `OVERLOAD_ADDED`); elsewhere the last one wins
+- `positional[*].name`: in Swift, the argument label callers write (`_` when there is none)
 - `positional[*].type` / `kwonly[*].type`: Type annotation string or `null`
 - `positional[*].variadic` (Kotlin, Swift): `true` for a variadic parameter, which also has `has_default: true`
-- `positional[*].label` (Swift): argument label; part of an overload's identity
 - A parameter whose `has_default` goes from `true` to `false` is reported as `DEFAULT_REMOVED` (breaking)
 
 ### Baseline JSON

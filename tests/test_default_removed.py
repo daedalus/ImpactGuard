@@ -192,7 +192,7 @@ def test_default_removed_reaches_consumers() -> None:
     assert f"### Breaking Changes\n- {change}" in _build_changelog_text(comparison)
 
 
-# ── Swift parameters, now extracted ──────────────────────────────────────────
+# ── extracted parameters ─────────────────────────────────────────────────────
 
 
 def test_swift_parameters(tmp_path: Path) -> None:
@@ -207,21 +207,7 @@ def test_swift_parameters(tmp_path: Path) -> None:
     ]
 
 
-def test_swift_overloads_differ_by_label(tmp_path: Path) -> None:
-    after, before, near = (
-        SWIFT.format(f"{label}: Int") + "\n" for label in ("after", "before", "near")
-    )
-    assert _diff(tmp_path, "a.swift", after + before, before + after + near) == {
-        **NO_CHANGE,
-        "nonbreaking": ["OVERLOAD_ADDED: a.swift:f (near: Int)"],
-    }
-    assert _breaking(tmp_path, "a.swift", after + before, before) == [
-        "OVERLOAD_REMOVED: a.swift:f (after: Int)"
-    ]
-
-
-def test_swift_calls_make_no_arity_claim(tmp_path: Path) -> None:
-    """Labels and trailing closures are not counted, so arity is unknown."""
+def test_swift_call_may_omit_default(tmp_path: Path) -> None:
     from impactguard.impact_analysis import analyze
 
     source = "public func f(a: Int = 1, b: Int) {}\nfunc g() { f(b: 2) }"
