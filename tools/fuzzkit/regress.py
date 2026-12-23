@@ -1087,7 +1087,7 @@ def _reg_default_removed(rng: random.Random, workdir: Path) -> RegressionCheck:
         extractor = require_extractor(lang)
         path = workdir / filename
 
-        def sigs(first_default: int) -> list[dict[str, Any]]:
+        def sigs_from(first_default: int) -> list[dict[str, Any]]:
             args = ", ".join(
                 param.format(p) + (default if i >= first_default else "")
                 for i, p in enumerate(params)
@@ -1095,7 +1095,7 @@ def _reg_default_removed(rng: random.Random, workdir: Path) -> RegressionCheck:
             path.write_text(wrap.format(name, args), encoding="utf-8")
             return extractor.extract_signatures([str(path)])
 
-        old, new = sigs(first_old), sigs(first_new)
+        old, new = sigs_from(first_old), sigs_from(first_new)
         control = compare(new, old, include_private=True)
         if any(control.values()):
             return f"{lang}: gaining defaults for {lost} reported {control}"
