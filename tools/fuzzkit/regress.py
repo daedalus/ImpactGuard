@@ -983,6 +983,81 @@ def _reg_staged_module_lost(rng: random.Random, workdir: Path) -> RegressionChec
     return check
 
 
+# (language, file name, class template, overload template) for languages with overloads.
+_OVERLOAD_SHAPES = (
+    ("java", "A.java", "public class A {{ {} }}", "public void {}({} a){{}} "),
+    ("csharp", "a.cs", "public class A {{ {} }}", "public void {}({} a){{}} "),
+    ("cpp", "a.cpp", "class A {{ public: {} }};", "void {}({} a); "),
+)
+_OVERLOAD_TYPES = ("int", "long", "char", "float", "double")
+
+
+def _reg_overload_lost(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """Removing one overload is reported whatever the declaration order.
+
+    Overloads collapsed to the last declared, so losing any other was silent.
+    Oracle: shuffling the overloads changes nothing (control); dropping one
+    reports exactly that one.
+    """
+    lang, filename, wrap, method = rng.choice(_OVERLOAD_SHAPES)
+    name = _rand_ident(rng)
+    types = rng.sample(_OVERLOAD_TYPES, rng.randint(2, len(_OVERLOAD_TYPES)))
+    shuffled = rng.sample(types, len(types))
+    lost = rng.choice(types)
+
+    def check() -> str | None:
+        from impactguard.compare_signatures import compare
+
+        extractor = require_extractor(lang)
+        path = workdir / filename
+
+        def sigs(kept: list[str]) -> list[dict[str, Any]]:
+            body = "".join(method.format(name, t) for t in kept)
+            path.write_text(wrap.format(body), encoding="utf-8")
+            return extractor.extract_signatures([str(path)])
+
+        old = sigs(types)
+        control = compare(old, sigs(shuffled), include_private=True)
+        if any(control.values()):
+            return f"overload order changed the result: {control}"
+        result = compare(
+            old, sigs([t for t in shuffled if t != lost]), include_private=True
+        )
+        expected = [f"OVERLOAD_REMOVED: {filename}:A.{name} ({lost})"]
+        if result["breaking"] != expected:
+            return f"lost {lost} of {types}: {result['breaking']}"
+        return None
+
+    return check
+
+
+def _reg_async_switch(rng: random.Random, workdir: Path) -> RegressionCheck:
+    """compare() ignored ``is_async``; a switch must be reported both ways."""
+    name = _rand_ident(rng)
+    sources = [f"def {name}(x): pass\n", f"async def {name}(x): pass\n"]
+    rng.shuffle(sources)
+
+    def check() -> str | None:
+        from impactguard.compare_signatures import compare
+
+        path = workdir / "m.py"
+        snapshots = []
+        for source in sources:
+            path.write_text(source, encoding="utf-8")
+            snapshots.append(
+                require_extractor("python").extract_signatures([str(path)])
+            )
+        old, new = snapshots
+        if any(compare(old, old, include_private=True).values()):
+            return "async: control comparison is not empty"
+        breaking = compare(old, new, include_private=True)["breaking"]
+        if len(breaking) == 1 and breaking[0].startswith("ASYNC_CHANGED: "):
+            return None
+        return f"async switch of {name}: {breaking}"
+
+    return check
+
+
 REGRESSION_MUTATORS: dict[
     str, Callable[[random.Random, Path], RegressionCheck | None]
 ] = {
@@ -1000,6 +1075,8 @@ REGRESSION_MUTATORS: dict[
     "scan_except_scope": _reg_scan_except_scope,
     "ratchet_crash": _reg_ratchet_crash,
     "staged_module_lost": _reg_staged_module_lost,
+    "overload_lost": _reg_overload_lost,
+    "async_switch": _reg_async_switch,
     # pre-existing regression tests / adversarial generator
     "diff_dash_lines": _reg_diff_dash_lines,
     "adversarial_noise": _reg_adversarial_noise,

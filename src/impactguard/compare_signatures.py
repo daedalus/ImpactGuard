@@ -5,6 +5,13 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 from ._logging import get_logger
+from .overloads import (
+    add_signature,
+    group_overloads,
+    overload_label,
+    overloads_of,
+    pair_overloads,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -87,7 +94,7 @@ def load(path: str) -> dict[str, dict[str, Any]]:
                 file=sys.stderr,
             )
             continue
-        result[normalized["fqname"]] = normalized
+        add_signature(result, normalized)
     return result
 
 
@@ -167,6 +174,8 @@ def _normalize_signature(
     if not isinstance(entry.get("name"), str):
         out["name"] = fqname.split(":")[-1]
     out["ignored"] = _as_flag(entry.get("ignored", False))
+    if not isinstance(entry.get("is_async"), bool):
+        out["is_async"] = None  # unknown: no sync/async claim is made
     exported = entry.get("exported")
     if exported is not None and not isinstance(exported, bool):
         out["exported"] = None
@@ -449,7 +458,7 @@ def _load_signatures(arg: str | list[dict[str, Any]]) -> dict[str, dict[str, Any
                 entry,
             )
             continue
-        result[normalized["fqname"]] = normalized
+        add_signature(result, normalized)
     return result
 
 
@@ -472,7 +481,14 @@ def _filter_effective_public(
     """Filter out private signatures unless explicitly requested."""
     if include_private:
         return signatures
-    return {k: v for k, v in signatures.items() if _is_effectively_public(k, v)}
+    result: dict[str, dict[str, Any]] = {}
+    for fqname, sig in signatures.items():
+        public = group_overloads(
+            [s for s in overloads_of(sig) if _is_effectively_public(fqname, s)]
+        )
+        if public is not None:
+            result[fqname] = public
+    return result
 
 
 def _split_fqname(fqname: str) -> tuple[str, str]:
@@ -542,7 +558,7 @@ def _collect_added_removed_changes(
             continue
         if is_suppressed(fqname, old_sig):
             continue
-        if _has_deprecated_decorator(old_sig):
+        if all(_has_deprecated_decorator(s) for s in overloads_of(old_sig)):
             nonbreaking.append(f"DEPRECATED_REMOVED: {fqname}")
         else:
             breaking.append(f"REMOVED: {fqname}")
@@ -769,6 +785,62 @@ def _compare_decorators(
         nonbreaking.append(f"DECORATOR_ADDED: {fqname} @{decorator}")
 
 
+def _async_breaks_callers(
+    fqname: str, old_sig: dict[str, Any], new_sig: dict[str, Any]
+) -> bool:
+    """Ask the language whether a sync/async switch breaks callers."""
+    from .languages.lib.registry import get_extractor
+
+    extractor = get_extractor(_split_fqname(fqname)[0])
+    rule = getattr(extractor, "async_breaks_callers", None)
+    return True if rule is None else bool(rule(old_sig, new_sig))
+
+
+def _compare_async(
+    fqname: str,
+    old_sig: dict[str, Any],
+    new_sig: dict[str, Any],
+    breaking: list[str],
+) -> None:
+    """Compare the sync/async calling convention."""
+    old_async, new_async = old_sig["is_async"], new_sig["is_async"]
+    if old_async is None or new_async is None or old_async == new_async:
+        return
+    if not _async_breaks_callers(fqname, old_sig, new_sig):
+        return
+    direction = "sync→async" if new_async else "async→sync"
+    breaking.append(f"ASYNC_CHANGED: {fqname} ({direction})")
+
+
+def _compare_signature(
+    fqname: str,
+    old_sig: dict[str, Any],
+    new_sig: dict[str, Any],
+    union_parser: Any,
+    breaking: list[str],
+    nonbreaking: list[str],
+) -> None:
+    """Compare two versions of one signature."""
+    _compare_positional_args(fqname, old_sig, new_sig, breaking, nonbreaking)
+    old_kw, new_kw = _compare_kwonly_args(
+        fqname, old_sig, new_sig, breaking, nonbreaking
+    )
+    _compare_varargs(fqname, old_sig, new_sig, breaking)
+    _compare_argument_types(
+        fqname,
+        old_sig,
+        new_sig,
+        old_kw,
+        new_kw,
+        union_parser,
+        breaking,
+        nonbreaking,
+    )
+    _compare_return_type(fqname, old_sig, new_sig, union_parser, breaking, nonbreaking)
+    _compare_decorators(fqname, old_sig, new_sig, breaking, nonbreaking)
+    _compare_async(fqname, old_sig, new_sig, breaking)
+
+
 def _compare_shared_signatures(
     old_sigs: dict[str, dict[str, Any]],
     new_sigs: dict[str, dict[str, Any]],
@@ -787,25 +859,25 @@ def _compare_shared_signatures(
         if is_suppressed(fqname, old_sig) or is_suppressed(fqname, new_sig):
             continue
 
-        _compare_positional_args(fqname, old_sig, new_sig, breaking, nonbreaking)
-        old_kw, new_kw = _compare_kwonly_args(
-            fqname, old_sig, new_sig, breaking, nonbreaking
-        )
-        _compare_varargs(fqname, old_sig, new_sig, breaking)
-        _compare_argument_types(
-            fqname,
-            old_sig,
-            new_sig,
-            old_kw,
-            new_kw,
-            union_parser,
-            breaking,
-            nonbreaking,
-        )
-        _compare_return_type(
-            fqname, old_sig, new_sig, union_parser, breaking, nonbreaking
-        )
-        _compare_decorators(fqname, old_sig, new_sig, breaking, nonbreaking)
+        for old_one, new_one in pair_overloads(
+            overloads_of(old_sig), overloads_of(new_sig)
+        ):
+            if any(s and is_suppressed(fqname, s) for s in (old_one, new_one)):
+                continue
+            if old_one and new_one:
+                _compare_signature(
+                    fqname, old_one, new_one, union_parser, breaking, nonbreaking
+                )
+            elif old_one:
+                removed = f"{fqname} {overload_label(old_one)}"
+                if _has_deprecated_decorator(old_one):
+                    nonbreaking.append(f"DEPRECATED_REMOVED: {removed}")
+                else:
+                    breaking.append(f"OVERLOAD_REMOVED: {removed}")
+            elif new_one:
+                nonbreaking.append(
+                    f"OVERLOAD_ADDED: {fqname} {overload_label(new_one)}"
+                )
 
 
 def compare(  # noqa: MC0001

@@ -251,6 +251,7 @@ class CSharpExtractor:
 
     language: str = "csharp"
     extensions: list[str] = [".cs"]
+    supports_overloads: bool = True
 
     def extract_signatures(
         self,
@@ -263,6 +264,12 @@ class CSharpExtractor:
     def extract_calls(self, path: Path) -> list[dict[str, Any]]:
         """Extract call sites from a C# file."""
         return _extract_calls_with_tree_sitter(path)
+
+    def async_breaks_callers(
+        self, _old_sig: dict[str, Any], _new_sig: dict[str, Any]
+    ) -> bool:
+        """``async`` is an implementation detail; the return type is the contract."""
+        return False
 
     def parse_union_members(self, type_str: str) -> frozenset[str]:
         """Parse a C# type string.

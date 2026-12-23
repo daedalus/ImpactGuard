@@ -163,7 +163,7 @@ The first stage involves deep inspection of source files. For Python, the `ast` 
 
 ### 2. Signature Comparison
 
-Once two snapshots of a codebase exist (e.g., `HEAD` vs `main`), the `compare` utility performs a semantic diff. Unlike a standard text-based diff, this stage understands Python's parameter rules. It categorizes changes into **Breaking** (e.g., removing a parameter, reordering positional arguments) and **Non-breaking** (e.g., adding an optional keyword argument).
+Once two snapshots of a codebase exist (e.g., `HEAD` vs `main`), the `compare` utility performs a semantic diff. Unlike a standard text-based diff, this stage understands Python's parameter rules. It categorizes changes into **Breaking** (e.g., removing a parameter, reordering positional arguments) and **Non-breaking** (e.g., adding an optional keyword argument). Overloads (Java, Kotlin, C#, C++) are matched by parameter types, and sync/async switches are breaking where the language makes them so.
 
 - **Key Component:** `compare_signatures.py`
 - **Output:** A structured list of semantic changes

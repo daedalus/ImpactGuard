@@ -244,6 +244,7 @@ class JavaExtractor:
 
     language: str = "java"
     extensions: list[str] = [".java"]
+    supports_overloads: bool = True
 
     def extract_signatures(
         self,

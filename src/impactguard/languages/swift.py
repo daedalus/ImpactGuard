@@ -264,6 +264,12 @@ class SwiftExtractor:
         """Extract call sites from a Swift file."""
         return _extract_calls_with_tree_sitter(path)
 
+    def async_breaks_callers(
+        self, _old_sig: dict[str, Any], new_sig: dict[str, Any]
+    ) -> bool:
+        """Only gaining ``async`` breaks: async code can call a plain function."""
+        return bool(new_sig["is_async"])
+
     def parse_union_members(self, type_str: str) -> frozenset[str]:
         """Parse a Swift type string into member types.
 

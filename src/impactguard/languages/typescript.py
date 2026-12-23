@@ -552,6 +552,12 @@ class TypeScriptExtractor:
         """Extract call sites from a TypeScript/TSX file."""
         return _extract_calls_with_tree_sitter(path)
 
+    def async_breaks_callers(
+        self, old_sig: dict[str, Any], new_sig: dict[str, Any]
+    ) -> bool:
+        """Typed on both sides, the declared ``Promise`` is the contract."""
+        return not (old_sig.get("return_type") and new_sig.get("return_type"))
+
     def parse_union_members(self, type_str: str) -> frozenset[str]:
         """Parse TypeScript union type syntax into member types.
 
