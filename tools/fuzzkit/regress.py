@@ -1118,8 +1118,7 @@ def _reg_swift_type_scope(rng: random.Random, workdir: Path) -> RegressionCheck:
         extractor = require_extractor("swift")
         path = workdir / "a.swift"
 
-        # impactguard: ignore (local helper, renamed next)
-        def swift_sigs(
+        def scoped_sigs(
             order: list[str], without: str | None = None
         ) -> list[dict[str, Any]]:
             source = ""
@@ -1131,13 +1130,13 @@ def _reg_swift_type_scope(rng: random.Random, workdir: Path) -> RegressionCheck:
             return extractor.extract_signatures([str(path)])
 
         order = sorted(scopes)
-        old = swift_sigs(order)
+        old = scoped_sigs(order)
         if len(old) != len(order):
             return f"extracted {len(old)} of {len(order)} methods"
-        control = compare(old, swift_sigs(order[::-1]), include_private=True)
+        control = compare(old, scoped_sigs(order[::-1]), include_private=True)
         if any(control.values()):
             return f"type order changed the result: {control}"
-        breaking = compare(old, swift_sigs(order, lost), include_private=True)[
+        breaking = compare(old, scoped_sigs(order, lost), include_private=True)[
             "breaking"
         ]
         if len(breaking) == 1 and breaking[0].startswith(f"REMOVED: a.swift:{lost}."):
